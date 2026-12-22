@@ -5,7 +5,7 @@ import { BankAccount, BankFeedsAction, BankTransaction } from "./models";
  * Plain values from the app's config.jsoc, passed as `config.bankFeeds`.
  */
 export interface BankFeedsOptions {
-  /** The path the app mounts `router` at. Links in the pages start with it. */
+  /** The path the app routes the accounts page at. Links in the pages start with it. */
   path?: string;
 }
 

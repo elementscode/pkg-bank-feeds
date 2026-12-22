@@ -1,8 +1,7 @@
-import { File, Request, test, equal, throws, db } from "@elements/app";
+import { File, Request, Response, test, equal, throws, db } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
 import { BankAccount, BankFeedsAction, BankTransaction, parseCents } from "./models";
-import { accountPage, accountsPage, reconcilePage, statementPage } from "./pages";
 import {
   addAccount,
   decideDuplicate,
@@ -11,9 +10,13 @@ import {
   saveAccountSettings,
   saveStatement,
 } from "./rpc";
-import AccountPage from "./pages/account/template";
-import AccountsPage from "./pages/accounts/template";
-import StatementPage from "./pages/statement/template";
+import loadAccount from "./pages/account";
+import { Account } from "./pages/account/template";
+import loadAccounts from "./pages/accounts";
+import { Accounts } from "./pages/accounts/template";
+import loadReconcile from "./pages/reconcile";
+import loadStatement from "./pages/statement";
+import { Statement } from "./pages/statement/template";
 import {
   accountBalance,
   addStatement,
@@ -56,10 +59,13 @@ function checking(): BankAccount {
   return upsertAccount({ name: "Checking", kind: "checking", institution: "Test Bank", mask: "0001" });
 }
 
-/* A request with path parameters, which is all a page function reads. */
+/* A request with path parameters, which is all a page's load reads. */
 function request(params: Record<string, string>): Request {
   return { params } as unknown as Request;
 }
+
+/* No page's load writes to the response. */
+const response = {} as Response;
 
 /* The message of the error the hook of refuse() throws. */
 const REFUSED = "refused by the test's authorize hook";
@@ -433,14 +439,14 @@ test("bank feeds", () => {
     configure({}, {});
 
     throws(() => {
-      accountsPage(request({}));
+      loadAccounts(request({}), response);
     });
   });
 
   test("a hook that takes no argument is accepted and allows every action", () => {
     configure({}, { authorize: () => true });
 
-    equal(accountsPage(request({})).accounts.length, 0);
+    equal(loadAccounts(request({}), response).accounts.length, 0);
     equal(addAccount({ name: "Savings", institution: "", mask: "", kind: "savings" }).accounts.length, 1);
   });
 
@@ -456,10 +462,10 @@ test("bank feeds", () => {
 
     refuse(BankFeedsAction.Read);
 
-    refused(() => accountsPage(request({})));
-    refused(() => accountPage(request({ id: account.id })));
-    refused(() => reconcilePage(request({})));
-    refused(() => statementPage(request({ statementId: statement.id })));
+    refused(() => loadAccounts(request({}), response));
+    refused(() => loadAccount(request({ id: account.id }), response));
+    refused(() => loadReconcile(request({}), response));
+    refused(() => loadStatement(request({ statementId: statement.id }), response));
     
     /* An action the hook allows is not refused. */
     saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountCode: "" });
@@ -474,7 +480,7 @@ test("bank feeds", () => {
     refused(() => decideDuplicate(account.id, "none", true));
     
     /* An action the hook allows is not refused. */
-    accountPage(request({ id: account.id }));
+    loadAccount(request({ id: account.id }), response);
   });
 
   test("a hook that refuses ManageAccounts refuses adding an account and saving its settings and no other action", () => {
@@ -508,7 +514,7 @@ test("bank feeds", () => {
     refused(() => markStatementReconciled(statement.id));
     
     /* An action the hook allows is not refused. */
-    reconcilePage(request({}));
+    loadReconcile(request({}), response);
   });
 
   test("dropped files are imported one by one, and a file that cannot be read is refused with its reason", () => {
@@ -530,7 +536,7 @@ test("bank feeds", () => {
     equal(data.summary.balanceCents, 93975);
   });
 
-  test("the pages render their views with links under the mount path", () => {
+  test("the pages render with links under the mount path", () => {
     configure({ path: "/money" }, { authorize: () => {} });
 
     const account = checking();
@@ -544,17 +550,17 @@ test("bank feeds", () => {
       endingBalanceCents: 93975,
     });
 
-    const accounts = new AccountsPage(accountsPage(request({}))).toHtml();
+    const accounts = new Accounts({ data: loadAccounts(request({}), response) }).toHtml();
 
     equal(accounts.includes(`href='/money/accounts/${account.id}'`), true);
     equal(accounts.includes("$939.75"), true);
 
-    const one = new AccountPage(accountPage(request({ id: account.id }))).toHtml();
+    const one = new Account({ data: loadAccount(request({ id: account.id }), response) }).toHtml();
 
     equal(one.includes("CUSTOMER DEPOSIT, INVOICE 7"), true);
     equal(one.includes("($250.25)"), true);
 
-    const page = new StatementPage(statementPage(request({ statementId: statement.id }))).toHtml();
+    const page = new Statement({ data: loadStatement(request({ statementId: statement.id }), response) }).toHtml();
 
     equal(page.includes("Mark reconciled"), true);
     equal(page.includes("href='/money/reconcile'"), true);

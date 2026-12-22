@@ -218,12 +218,6 @@ export interface StatementSummary {
   account: BankAccount;
 }
 
-/** The attributes of AccountsView, returned by accountsPage. */
-export interface AccountsViewData {
-  path: string;
-  accounts: AccountSummary[];
-}
-
 /** The fields of the form that adds a bank account. */
 export interface AccountForm {
   name: string;
@@ -247,27 +241,8 @@ export interface StatementForm {
   endingBalance: string;
 }
 
-/** The attributes of AccountView, returned by accountPage. */
-export interface AccountViewData {
-  path: string;
-  summary: AccountSummary;
-  transactions: BankTransaction[];
-  duplicates: PossibleDuplicate[];
-  results: CsvFileResult[];
-}
-
-/** The attributes of ReconcileView, returned by reconcilePage. */
-export interface ReconcileViewData {
-  path: string;
-  accounts: BankAccount[];
-  statements: StatementSummary[];
-}
-
-/** The attributes of StatementView, returned by statementPage. */
-export interface StatementViewData {
-  path: string;
-  reconciliation: Reconciliation;
-}
+/* The account page's data, which the CsvDrop template hands to onImported. */
+export type { AccountData } from "./pages/account";
 
 /**
  * Money is whole cents, as an integer, wherever it is stored, sent or added

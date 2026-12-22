@@ -3,17 +3,16 @@ import { authorize, bankFeedsHooks, settle } from "./configure";
 import {
   AccountForm,
   AccountSettingsForm,
-  AccountViewData,
-  AccountsViewData,
   BankFeedsAction,
   BankAccountKind,
   CsvFileResult,
-  ReconcileViewData,
   StatementForm,
-  StatementViewData,
   parseCents,
 } from "./models";
-import { accountData, accountsData, reconcileData, statementData } from "./pages";
+import { AccountData, accountData } from "./pages/account";
+import { AccountsData, accountsData } from "./pages/accounts";
+import { ReconcileData, reconcileData } from "./pages/reconcile";
+import { StatementData, statementData } from "./pages/statement";
 import {
   addStatement,
   confirmDuplicate,
@@ -38,7 +37,7 @@ function userName(): string {
  *
  * @rpc
  */
-export function importCsvFiles(accountId: string, files: File[]): AccountViewData {
+export function importCsvFiles(accountId: string, files: File[]): AccountData {
   authorize(BankFeedsAction.Import);
 
   const results: CsvFileResult[] = [];
@@ -65,7 +64,7 @@ export function importCsvFiles(accountId: string, files: File[]): AccountViewDat
  *
  * @rpc
  */
-export function decideDuplicate(accountId: string, duplicateId: string, same: boolean): AccountViewData {
+export function decideDuplicate(accountId: string, duplicateId: string, same: boolean): AccountData {
   authorize(BankFeedsAction.Import);
 
   if (same) {
@@ -79,7 +78,7 @@ export function decideDuplicate(accountId: string, duplicateId: string, same: bo
 }
 
 /** @rpc */
-export function addAccount(form: AccountForm): AccountsViewData {
+export function addAccount(form: AccountForm): AccountsData {
   authorize(BankFeedsAction.ManageAccounts);
 
   if (form.name.trim() === "") {
@@ -101,7 +100,7 @@ export function addAccount(form: AccountForm): AccountsViewData {
 }
 
 /** @rpc */
-export function saveAccountSettings(accountId: string, form: AccountSettingsForm): AccountViewData {
+export function saveAccountSettings(accountId: string, form: AccountSettingsForm): AccountData {
   authorize(BankFeedsAction.ManageAccounts);
 
   const openingBalanceCents = parseCents(form.openingBalance === "" ? "0" : form.openingBalance);
@@ -125,7 +124,7 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
 }
 
 /** @rpc */
-export function saveStatement(form: StatementForm): ReconcileViewData {
+export function saveStatement(form: StatementForm): ReconcileData {
   authorize(BankFeedsAction.Reconcile);
 
   const endingBalanceCents = parseCents(form.endingBalance);
@@ -153,7 +152,7 @@ export function saveStatement(form: StatementForm): ReconcileViewData {
  *
  * @rpc
  */
-export function markStatementReconciled(statementId: string): StatementViewData {
+export function markStatementReconciled(statementId: string): StatementData {
   authorize(BankFeedsAction.Reconcile);
   markReconciled(statementId, userName());
 

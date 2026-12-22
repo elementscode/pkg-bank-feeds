@@ -1,17 +1,65 @@
-import { Reconciliation } from "../../models";
-import { StatementView } from "../../templates/statement-view";
+import { Alert } from "@elements/ui/alert";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Reconciliation, formatDay } from "../../models";
+import { markStatementReconciled } from "../../rpc";
+import type { StatementData } from "./index";
+import { ReconcileSummary } from "../../templates/reconcile-summary";
+import { TransactionList } from "../../templates/transaction-list";
 
-<html lang="en" class="page-bank-feeds-statement" (
-  path: string,
-  reconciliation: Reconciliation,
+interface StatementState {
+  reconciliation: Reconciliation;
+  error: string;
+}
+
+function onMark(state: StatementState) {
+  state.error = "";
+
+  try {
+    state.reconciliation = markStatementReconciled(state.reconciliation.statement.id).reconciliation;
+  }
+  catch (err) {
+    state.error = (err as Error).message;
+  }
+}
+
+/**
+ * The whole page of one statement: the statement's ending balance, the
+ * bank-feed balance and the ledger balance with each difference, the button
+ * that marks it reconciled, and the transactions in the period. `data` is
+ * what the page's `load` returns.
+ */
+<Statement (
+  data: StatementData,
+  private state: StatementState = {
+    reconciliation: data.reconciliation,
+    error: "",
+  },
 )>
-  <head>
-    <title>Reconcile a statement</title>
-    <meta name="description" content="A statement's ending balance against the bank feed and the ledger.">
-  </head>
-  <body>
-    <main class="container">
-      <StatementView {path} {reconciliation} />
-    </main>
-  </body>
-</html>
+  <div class="stack is-xl bank-feeds-statement">
+    <header class="cluster">
+      <div class="stack is-xs">
+        <p class="eyebrow">Reconcile {state.reconciliation.account.name}</p>
+        <h1>{state.reconciliation.statement.periodStart} to {state.reconciliation.statement.periodEnd}</h1>
+      </div>
+      <ButtonLink href={`${data.path}/reconcile`}>All statements</ButtonLink>
+      <ButtonLink href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
+    </header>
+
+    <ReconcileSummary reconciliation={state.reconciliation} />
+
+    <p e:if={state.reconciliation.statement.reconciledAt}>
+      Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
+      <span e:if={state.reconciliation.statement.reconciledBy !== ""}>by {state.reconciliation.statement.reconciledBy}</span>
+    </p>
+    <div e:else>
+      <Button variant="primary" onclick={() => onMark(state)}>Mark reconciled</Button>
+    </div>
+
+    <Alert e:if={state.error !== ""} variant="danger" title="Not reconciled" description={state.error} />
+
+    <section class="stack is-md">
+      <h2>Transactions in the period</h2>
+      <TransactionList transactions={state.reconciliation.transactions} />
+    </section>
+  </div>
+</Statement>

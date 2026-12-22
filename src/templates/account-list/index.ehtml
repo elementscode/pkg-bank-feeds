@@ -5,8 +5,8 @@ import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../mode
 /**
  * The bank accounts as a table: each account, its kind, its balance, the
  * number of its transactions and the day of its last import. `path` is
- * where the app mounted the router, and each account links to its page
- * under it.
+ * the path the app routes the accounts page at, and each account links to
+ * its page under it.
  */
 <AccountList (
   accounts: AccountSummary[],

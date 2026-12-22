@@ -20,4 +20,3 @@ export {
   removeTransaction,
   upsertAccount,
 } from "./services";
-export { accountPage, accountsPage, reconcilePage, statementPage } from "./pages";

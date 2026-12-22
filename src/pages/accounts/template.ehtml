@@ -1,17 +1,85 @@
-import { AccountSummary } from "../../models";
-import { AccountsView } from "../../templates/accounts-view";
+import { Alert } from "@elements/ui/alert";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
+import { AccountForm, AccountSummary } from "../../models";
+import { addAccount } from "../../rpc";
+import type { AccountsData } from "./index";
+import { AccountList } from "../../templates/account-list";
 
-<html lang="en" class="page-bank-feeds-accounts" (
-  path: string,
-  accounts: AccountSummary[],
+interface AccountsState {
+  accounts: AccountSummary[];
+  form: AccountForm;
+  error: string;
+}
+
+function emptyForm(): AccountForm {
+  return { name: "", institution: "", mask: "", kind: "checking" };
+}
+
+function onAdd(state: AccountsState) {
+  state.error = "";
+
+  try {
+    state.accounts = addAccount(state.form).accounts;
+    state.form = emptyForm();
+  }
+  catch (err) {
+    state.error = (err as Error).message;
+  }
+}
+
+/**
+ * The whole accounts page: every bank account with its balance and last
+ * import, and the form that adds an account. `data` is what the page's
+ * `load` returns.
+ */
+<Accounts (
+  data: AccountsData,
+  private state: AccountsState = {
+    accounts: data.accounts,
+    form: emptyForm(),
+    error: "",
+  },
 )>
-  <head>
-    <title>Bank accounts</title>
-    <meta name="description" content="Every bank account with its balance and last import.">
-  </head>
-  <body>
-    <main class="container">
-      <AccountsView {path} {accounts} />
-    </main>
-  </body>
-</html>
+  <div class="stack is-xl bank-feeds-accounts">
+    <header class="cluster">
+      <div class="stack is-xs">
+        <p class="eyebrow">Bank</p>
+        <h1>Bank accounts</h1>
+      </div>
+      <ButtonLink href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
+    </header>
+
+    <AccountList accounts={state.accounts} path={data.path} />
+
+    <p e:if={state.accounts.length === 0}>No bank account yet. Add one below, then drop its CSV files on its page.</p>
+
+    <section class="stack is-md">
+      <h2>Add an account</h2>
+
+      <form class="cluster" onsubmit={() => onAdd(state)}>
+        <Field label="Name">
+          <Input value={state.form.name} required />
+        </Field>
+        <Field label="Bank">
+          <Input value={state.form.institution} />
+        </Field>
+        <Field label="Last four digits">
+          <Input value={state.form.mask} maxlength={4} inputmode="numeric" />
+        </Field>
+        <Field label="Kind">
+          <NativeSelect value={state.form.kind}>
+            <option value="checking">Checking</option>
+            <option value="savings">Savings</option>
+            <option value="card">Card</option>
+          </NativeSelect>
+        </Field>
+        <Button type="submit" variant="primary">Add account</Button>
+      </form>
+
+      <Alert e:if={state.error !== ""} variant="danger" title="The account was not added" description={state.error} />
+    </section>
+  </div>
+</Accounts>

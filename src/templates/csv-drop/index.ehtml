@@ -2,7 +2,7 @@ import "../account-list/style.css";
 import { File } from "@elements/app";
 import { Alert } from "@elements/ui/alert";
 import { FileUpload } from "@elements/ui/file-upload";
-import { AccountViewData, CsvFileResult } from "../../models";
+import type { AccountData, CsvFileResult } from "../../models";
 import { importCsvFiles } from "../../rpc";
 
 interface DropState {
@@ -15,7 +15,7 @@ function onAccept(
   accountId: string,
   accepted: File[],
   drop: DropState,
-  onImported: (data: AccountViewData) => void,
+  onImported: (data: AccountData) => void,
 ) {
   drop.error = "";
 
@@ -39,7 +39,7 @@ function onAccept(
 <CsvDrop (
   accountId: string,
   results: CsvFileResult[] = [],
-  onImported: (data: AccountViewData) => void = () => {},
+  onImported: (data: AccountData) => void = () => {},
   private drop: DropState = {
     files: [],
     error: "",
