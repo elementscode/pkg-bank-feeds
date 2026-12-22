@@ -335,7 +335,7 @@ test("bank feeds", () => {
 
     configure({}, {
       ledgerBalance: (code, asOf) => {
-        return code === "1010" && asOf === "2026-12-31" ? 193975 : 0;
+        return code === "1010" && asOf === "2026-12-31" ? 194475 : 0;
       },
     });
 
@@ -357,7 +357,7 @@ test("bank feeds", () => {
 
     equal(first.bankFeedBalanceCents, 194975);
     equal(first.feedDifferenceCents, 0);
-    equal(first.ledgerBalanceCents, 193975);
+    equal(first.ledgerBalanceCents, 194475);
     equal(first.ledgerDifferenceCents, 500);
     equal(first.transactions.map((t) => t.sourceId), ["r2", "r1"]);
 
