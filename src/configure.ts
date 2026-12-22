@@ -1,0 +1,113 @@
+import { BankAccount, BankTransaction } from "./models";
+
+/**
+ * Plain values from the app's config.jsoc, passed as `config.bankFeeds`.
+ */
+export interface BankFeedsOptions {
+  /** The path the app mounts `router` at. Links in the pages start with it. */
+  path?: string;
+}
+
+/**
+ * Functions the app passes to the bank feeds. A name starting with `on` is
+ * an event the package reports, called inside the package's own `db.tx()`,
+ * so the hook's writes commit with the transaction row and a throw rolls
+ * back both. A plain verb is a function the app supplies.
+ */
+export interface BankFeedsHooks {
+  /**
+   * A posted transaction was stored. Called once per transaction, ever. A
+   * pending transaction is not reported until it posts.
+   */
+  onTransaction?: (transaction: BankTransaction, account: BankAccount) => void | Promise<void>;
+
+  /**
+   * A transaction that was already reported changed its date, description
+   * or amount. `previous` is the row as it was reported.
+   */
+  onTransactionChanged?: (
+    transaction: BankTransaction,
+    previous: BankTransaction,
+    account: BankAccount,
+  ) => void | Promise<void>;
+
+  /**
+   * A transaction that was already reported was removed by its vendor.
+   */
+  onTransactionRemoved?: (transaction: BankTransaction, account: BankAccount) => void | Promise<void>;
+
+  /**
+   * The balance in whole cents of the app's ledger account with the code,
+   * at the end of the day `asOf` ("2026-11-30"). The sign is the bank's:
+   * money in the account is positive, and a balance owed on a card is
+   * negative.
+   */
+  ledgerBalance?: (ledgerAccountCode: string, asOf: string) => number | Promise<number>;
+
+  /** The name recorded as `reconciledBy` when a person marks a statement reconciled. */
+  currentUserName?: () => string | Promise<string>;
+
+  /**
+   * Decides whether the current session may use the bank feeds. It throws
+   * to refuse. Every page and every `@rpc` function of the package calls it
+   * first. With no `authorize` passed, they refuse.
+   */
+  authorize?: () => void;
+}
+
+const DEFAULTS: Required<BankFeedsOptions> = {
+  path: "/bank",
+};
+
+let options: Required<BankFeedsOptions> = DEFAULTS;
+
+let hooks: BankFeedsHooks = {};
+
+/**
+ * Sets the options and hooks. Call it in the app's index.ts before
+ * `app.start(config)`.
+ *
+ * @server
+ */
+export function configure(opts?: BankFeedsOptions, fns?: BankFeedsHooks): void {
+  options = { ...DEFAULTS, ...opts };
+  hooks = { ...fns };
+}
+
+/** @server */
+export function bankFeedsOptions(): Required<BankFeedsOptions> {
+  return options;
+}
+
+/** @server */
+export function bankFeedsHooks(): BankFeedsHooks {
+  return hooks;
+}
+
+/**
+ * Throws unless the app's `authorize` hook allows the current session.
+ *
+ * @server
+ */
+export function authorize(): void {
+  if (!hooks.authorize) {
+    throw new Error("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
+  }
+
+  hooks.authorize();
+}
+
+/**
+ * Returns the value of a hook that may be async. The build awaits this
+ * call, so the functions that call hooks are written like the rest of the
+ * package, without `await`.
+ *
+ * @redirect to=settleAsync
+ */
+export function settle<T>(value: T | Promise<T>): T {
+  return value as T;
+}
+
+export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
+  return await value;
+}
