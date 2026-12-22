@@ -8,7 +8,7 @@ import statement from "./pages/statement";
  * The bank feeds' pages. The app mounts it at the path it passed to
  * configure:
  *
- *   app.route("/bank/*", bankFeedsRouter);
+ *   app.route("/bank/*", router);
  *
  * @server
  */
