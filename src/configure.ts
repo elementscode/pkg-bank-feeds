@@ -1,3 +1,4 @@
+import { ForbiddenError } from "@elements/app";
 import { BankAccount, BankTransaction } from "./models";
 
 /**
@@ -91,7 +92,7 @@ export function bankFeedsHooks(): BankFeedsHooks {
  */
 export function authorize(): void {
   if (!hooks.authorize) {
-    throw new Error("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
+    throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
   }
 
   hooks.authorize();
