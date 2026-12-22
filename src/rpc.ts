@@ -5,6 +5,7 @@ import {
   AccountSettingsForm,
   AccountViewData,
   AccountsViewData,
+  BankFeedsAction,
   BankAccountKind,
   CsvFileResult,
   ReconcileViewData,
@@ -38,7 +39,7 @@ function userName(): string {
  * @rpc
  */
 export function importCsvFiles(accountId: string, files: File[]): AccountViewData {
-  authorize();
+  authorize(BankFeedsAction.Import);
 
   const results: CsvFileResult[] = [];
 
@@ -65,7 +66,7 @@ export function importCsvFiles(accountId: string, files: File[]): AccountViewDat
  * @rpc
  */
 export function decideDuplicate(accountId: string, duplicateId: string, same: boolean): AccountViewData {
-  authorize();
+  authorize(BankFeedsAction.Import);
 
   if (same) {
     confirmDuplicate(duplicateId, userName());
@@ -79,7 +80,7 @@ export function decideDuplicate(accountId: string, duplicateId: string, same: bo
 
 /** @rpc */
 export function addAccount(form: AccountForm): AccountsViewData {
-  authorize();
+  authorize(BankFeedsAction.ManageAccounts);
 
   if (form.name.trim() === "") {
     throw new ValidationError("Give the account a name.");
@@ -101,7 +102,7 @@ export function addAccount(form: AccountForm): AccountsViewData {
 
 /** @rpc */
 export function saveAccountSettings(accountId: string, form: AccountSettingsForm): AccountViewData {
-  authorize();
+  authorize(BankFeedsAction.ManageAccounts);
 
   const openingBalanceCents = parseCents(form.openingBalance === "" ? "0" : form.openingBalance);
 
@@ -125,7 +126,7 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
 
 /** @rpc */
 export function saveStatement(form: StatementForm): ReconcileViewData {
-  authorize();
+  authorize(BankFeedsAction.Reconcile);
 
   const endingBalanceCents = parseCents(form.endingBalance);
 
@@ -153,7 +154,7 @@ export function saveStatement(form: StatementForm): ReconcileViewData {
  * @rpc
  */
 export function markStatementReconciled(statementId: string): StatementViewData {
-  authorize();
+  authorize(BankFeedsAction.Reconcile);
   markReconciled(statementId, userName());
 
   return statementData(statementId);

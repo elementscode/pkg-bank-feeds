@@ -1,5 +1,5 @@
 import { ForbiddenError } from "@elements/app";
-import { BankAccount, BankTransaction } from "./models";
+import { BankAccount, BankFeedsAction, BankTransaction } from "./models";
 
 /**
  * Plain values from the app's config.jsoc, passed as `config.bankFeeds`.
@@ -49,11 +49,12 @@ export interface BankFeedsHooks {
   currentUserName?: () => string | Promise<string>;
 
   /**
-   * Decides whether the current session may use the bank feeds. It throws
-   * to refuse. Every page and every `@rpc` function of the package calls it
-   * first. With no `authorize` passed, they refuse.
+   * Decides whether the current session may take the action. It throws to
+   * refuse. Every page and every `@rpc` function of the package calls it
+   * first with the action the function performs. With no `authorize`
+   * passed, they refuse.
    */
-  authorize?: () => void;
+  authorize?: (action: BankFeedsAction) => unknown;
 }
 
 const DEFAULTS: Required<BankFeedsOptions> = {
@@ -86,16 +87,17 @@ export function bankFeedsHooks(): BankFeedsHooks {
 }
 
 /**
- * Throws unless the app's `authorize` hook allows the current session.
+ * Throws unless the app's `authorize` hook allows the current session to
+ * take the action.
  *
  * @server
  */
-export function authorize(): void {
+export function authorize(action: BankFeedsAction): void {
   if (!hooks.authorize) {
     throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
   }
 
-  hooks.authorize();
+  hooks.authorize(action);
 }
 
 /**

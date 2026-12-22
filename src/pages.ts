@@ -4,6 +4,7 @@ import {
   AccountSummary,
   AccountViewData,
   AccountsViewData,
+  BankFeedsAction,
   CsvFileResult,
   ReconcileViewData,
   StatementViewData,
@@ -78,7 +79,7 @@ export function statementData(statementId: string): StatementViewData {
  * @server
  */
 export function accountsPage(req: Request): AccountsViewData {
-  authorize();
+  authorize(BankFeedsAction.Read);
 
   return accountsData();
 }
@@ -89,7 +90,7 @@ export function accountsPage(req: Request): AccountsViewData {
  * @server
  */
 export function accountPage(req: Request): AccountViewData {
-  authorize();
+  authorize(BankFeedsAction.Read);
 
   return accountData(req.params.id);
 }
@@ -100,7 +101,7 @@ export function accountPage(req: Request): AccountViewData {
  * @server
  */
 export function reconcilePage(req: Request): ReconcileViewData {
-  authorize();
+  authorize(BankFeedsAction.Read);
 
   return reconcileData();
 }
@@ -111,7 +112,7 @@ export function reconcilePage(req: Request): ReconcileViewData {
  * @server
  */
 export function statementPage(req: Request): StatementViewData {
-  authorize();
+  authorize(BankFeedsAction.Read);
 
   return statementData(req.params.statementId);
 }

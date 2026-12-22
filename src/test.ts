@@ -1,9 +1,16 @@
 import { File, Request, test, equal, throws, db } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
-import { BankAccount, BankTransaction, parseCents } from "./models";
-import { accountPage, accountsPage, statementPage } from "./pages";
-import { importCsvFiles } from "./rpc";
+import { BankAccount, BankFeedsAction, BankTransaction, parseCents } from "./models";
+import { accountPage, accountsPage, reconcilePage, statementPage } from "./pages";
+import {
+  addAccount,
+  decideDuplicate,
+  importCsvFiles,
+  markStatementReconciled,
+  saveAccountSettings,
+  saveStatement,
+} from "./rpc";
 import AccountPage from "./pages/account/template";
 import AccountsPage from "./pages/accounts/template";
 import StatementPage from "./pages/statement/template";
@@ -13,6 +20,7 @@ import {
   confirmDuplicate,
   exportMonthCsv,
   importCsv,
+  listAccounts,
   listPossibleDuplicates,
   listTransactions,
   markReconciled,
@@ -51,6 +59,27 @@ function checking(): BankAccount {
 /* A request with path parameters, which is all a page function reads. */
 function request(params: Record<string, string>): Request {
   return { params } as unknown as Request;
+}
+
+/* The message of the error the hook of refuse() throws. */
+const REFUSED = "refused by the test's authorize hook";
+
+/* Configures the package with an authorize hook that throws for one action and allows the others. */
+function refuse(action: BankFeedsAction): void {
+  configure({}, {
+    authorize: (asked: BankFeedsAction) => {
+      if (asked === action) {
+        throw new Error(REFUSED);
+      }
+    },
+  });
+}
+
+/* Checks that the call throws the error of the hook of refuse(). */
+function refused(call: () => unknown): void {
+  const err = throws(call);
+
+  equal(err.message, REFUSED);
 }
 
 interface Reported {
@@ -406,6 +435,80 @@ test("bank feeds", () => {
     throws(() => {
       accountsPage(request({}));
     });
+  });
+
+  test("a hook that takes no argument is accepted and allows every action", () => {
+    configure({}, { authorize: () => true });
+
+    equal(accountsPage(request({})).accounts.length, 0);
+    equal(addAccount({ name: "Savings", institution: "", mask: "", kind: "savings" }).accounts.length, 1);
+  });
+
+  test("a hook that refuses Read refuses the four pages and no other action", () => {
+    const account = checking();
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStart: "2026-12-01",
+      periodEnd: "2026-12-31",
+      endingBalanceCents: 0,
+    });
+
+    refuse(BankFeedsAction.Read);
+
+    refused(() => accountsPage(request({})));
+    refused(() => accountPage(request({ id: account.id })));
+    refused(() => reconcilePage(request({})));
+    refused(() => statementPage(request({ statementId: statement.id })));
+    
+    /* An action the hook allows is not refused. */
+    saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountCode: "" });
+  });
+
+  test("a hook that refuses Import refuses the CSV drop and the duplicate decision and no other action", () => {
+    const account = checking();
+
+    refuse(BankFeedsAction.Import);
+
+    refused(() => importCsvFiles(account.id, []));
+    refused(() => decideDuplicate(account.id, "none", true));
+    
+    /* An action the hook allows is not refused. */
+    accountPage(request({ id: account.id }));
+  });
+
+  test("a hook that refuses ManageAccounts refuses adding an account and saving its settings and no other action", () => {
+    const account = checking();
+
+    refuse(BankFeedsAction.ManageAccounts);
+
+    refused(() => addAccount({ name: "Savings", institution: "", mask: "", kind: "savings" }));
+    refused(() => saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountCode: "" }));
+    equal(listAccounts().length, 1);
+    
+    /* An action the hook allows is not refused. */
+    importCsvFiles(account.id, []);
+  });
+
+  test("a hook that refuses Reconcile refuses saving a statement and marking it reconciled and no other action", () => {
+    const account = checking();
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStart: "2026-12-01",
+      periodEnd: "2026-12-31",
+      endingBalanceCents: 0,
+    });
+
+    refuse(BankFeedsAction.Reconcile);
+
+    const form = { accountId: account.id, periodStart: "2026-11-01", periodEnd: "2026-11-30", endingBalance: "0.00" };
+
+    refused(() => saveStatement(form));
+    refused(() => markStatementReconciled(statement.id));
+    
+    /* An action the hook allows is not refused. */
+    reconcilePage(request({}));
   });
 
   test("dropped files are imported one by one, and a file that cannot be read is refused with its reason", () => {

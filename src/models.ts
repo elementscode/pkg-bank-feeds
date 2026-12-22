@@ -1,3 +1,18 @@
+/** What a person can do in the bank feeds. The app's `authorize` hook is given one. */
+export enum BankFeedsAction {
+  /** See the accounts, their transactions, the statements and a reconciliation. */
+  Read,
+
+  /** Import CSV files into an account and decide a possible duplicate. */
+  Import,
+
+  /** Add an account and change an account's opening balance and ledger account code. */
+  ManageAccounts,
+
+  /** Add or change a statement and mark a statement reconciled. */
+  Reconcile,
+}
+
 export type BankAccountKind = "checking" | "savings" | "card";
 
 /**

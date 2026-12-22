@@ -43,7 +43,24 @@ transaction row too.
 | `onTransactionRemoved` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a vendor removes a transaction that was already reported. |
 | `ledgerBalance` | `(ledgerAccountCode: string, asOf: string) => number \| Promise<number>` | By reconcile. Returns the ledger account's balance in cents after the last transaction dated `asOf`, in the bank's sign: a balance owed on a card is negative. |
 | `currentUserName` | `() => string \| Promise<string>` | When a person marks a statement reconciled or decides a possible duplicate. The name is stored as `reconciledBy` or `decidedBy`. |
-| `authorize` | `() => void` | First, by every page and every `@rpc` function. It throws to refuse. With no `authorize` hook they refuse. |
+| `authorize` | `(action: BankFeedsAction) => unknown` | First, by every page function and every `@rpc` function, with the action that function performs. It throws to refuse. With no `authorize` hook every page function and every `@rpc` function throws `ForbiddenError`. |
+
+## Actions
+
+`BankFeedsAction` is an enum exported from `@elements/bank-feeds` and
+`@elements/bank-feeds/models`. Each page function and each `@rpc` function
+passes one member to the `authorize` hook before it reads or writes.
+
+| Member | Allows | Functions that pass it |
+|---|---|---|
+| `BankFeedsAction.Read` | Seeing the accounts, their transactions, the statements and a reconciliation. | `accountsPage`, `accountPage`, `reconcilePage`, `statementPage` |
+| `BankFeedsAction.Import` | Importing CSV files into an account and deciding a possible duplicate. | `importCsvFiles`, `decideDuplicate` |
+| `BankFeedsAction.ManageAccounts` | Adding an account and changing an account's opening balance and ledger account code. | `addAccount`, `saveAccountSettings` |
+| `BankFeedsAction.Reconcile` | Adding or changing a statement and marking a statement reconciled. | `saveStatement`, `markStatementReconciled` |
+
+The `@rpc` functions are in `src/rpc.ts` and the Views call them. An `@rpc`
+function returns the data of the page the person is on after its write, and
+it calls `authorize` once, with its own action.
 
 ## Functions
 
@@ -90,7 +107,7 @@ transactions, and importing the same file twice adds no rows.
 ## Pages
 
 Each page is one View template and one page function. The page function
-calls `authorize()`, reads the request and returns the View's attributes.
+calls `authorize(BankFeedsAction.Read)`, reads the request and returns the View's attributes.
 
 | Route | View | Import | Page function |
 |---|---|---|---|
@@ -111,7 +128,22 @@ import * as bankFeeds from "@elements/bank-feeds";
 import { router as bankFeedsRouter } from "@elements/bank-feeds/router";
 
 bankFeeds.configure(config.bankFeeds, {
-  authorize: () => requireUser(),
+  authorize: (action) => {
+    switch (action) {
+      case bankFeeds.BankFeedsAction.Read:
+        requireUser();
+        break;
+
+      case bankFeeds.BankFeedsAction.Import:
+      case bankFeeds.BankFeedsAction.Reconcile:
+        requireRole("bookkeeper");
+        break;
+
+      case bankFeeds.BankFeedsAction.ManageAccounts:
+        requireRole("owner");
+        break;
+    }
+  },
   onTransaction: (transaction, account) => importToLedger(transaction, account),
   onTransactionChanged: (transaction, previous, account) => changeInLedger(transaction, previous, account),
   ledgerBalance: (code, asOf) => ledgerBalanceCents(code, asOf),
@@ -121,8 +153,9 @@ bankFeeds.configure(config.bankFeeds, {
 app.route("/bank/*", bankFeedsRouter);
 ```
 
-`requireUser`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents` and
-`currentUser` are the app's own functions.
+`requireUser`, `requireRole`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents` and
+`currentUser` are the app's own functions. A hook that takes no argument,
+`authorize: () => requireUser()`, decides every action the same way.
 
 To draw a page inside the app's layout, the app's route calls the page
 function and its template spreads the result into the View:
