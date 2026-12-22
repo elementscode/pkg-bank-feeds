@@ -123,6 +123,9 @@ own from `@elements/bank-feeds/templates/<name>`: `account-list`,
 
 ## The app's index.ts
 
+The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
+worker and tests. The routes go in `index.ts`.
+
 ```ts
 import * as bankFeeds from "@elements/bank-feeds";
 import { router as bankFeedsRouter } from "@elements/bank-feeds/router";

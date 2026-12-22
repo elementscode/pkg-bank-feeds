@@ -66,8 +66,8 @@ let options: Required<BankFeedsOptions> = DEFAULTS;
 let hooks: BankFeedsHooks = {};
 
 /**
- * Sets the options and hooks. Call it in the app's index.ts before
- * `app.start(config)`.
+ * Sets the options and hooks. Call it in the app's setup/packages.ts, which the web
+ * server, the job worker and tests all run.
  *
  * @server
  */
