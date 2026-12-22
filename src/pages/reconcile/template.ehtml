@@ -1,0 +1,18 @@
+import { BankAccount, StatementSummary } from "../../models";
+import { ReconcileView } from "../../templates/reconcile-view";
+
+<html lang="en" class="page-bank-feeds-reconcile" (
+  path: string,
+  accounts: BankAccount[],
+  statements: StatementSummary[],
+)>
+  <head>
+    <title>Reconcile</title>
+    <meta name="description" content="Bank statements and whether each is reconciled.">
+  </head>
+  <body>
+    <main class="container">
+      <ReconcileView {path} {accounts} {statements} />
+    </main>
+  </body>
+</html>

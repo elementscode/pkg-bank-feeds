@@ -1,0 +1,43 @@
+import "../account-list/style.css";
+import { Button } from "@elements/ui/button";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { PossibleDuplicate, formatMoney } from "../../models";
+
+/**
+ * Rows held because each matched a stored transaction from another source
+ * on account, date and amount. A person says whether the two are the same
+ * transaction. `onDecide` is called with the row's id and true for the
+ * same transaction, or false for a different one.
+ */
+<DuplicateList (
+  duplicates: PossibleDuplicate[],
+  onDecide: (id: string, same: boolean) => void | Promise<void> = () => {},
+)>
+  <Table label="Possible duplicates" class="bank-feeds-duplicate-list">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Date</TableHead>
+          <TableHead align="end">Amount</TableHead>
+          <TableHead>Imported row</TableHead>
+          <TableHead>Stored transaction</TableHead>
+          <TableHead>Decide</TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr e:for={each of duplicates}>
+          <TableCell class="bank-feeds-muted">{each.postedOn}</TableCell>
+          <TableCell align="end">{formatMoney(each.amountCents)}</TableCell>
+          <TableCell wrap>{each.description} <span class="bank-feeds-muted">({each.source})</span></TableCell>
+          <TableCell wrap>{each.matchedDescription} <span class="bank-feeds-muted">({each.matchedSource})</span></TableCell>
+          <TableCell>
+            <div class="cluster is-xs">
+              <Button size="sm" onclick={() => onDecide(each.id, true)}>Same transaction</Button>
+              <Button size="sm" onclick={() => onDecide(each.id, false)}>Different, add it</Button>
+            </div>
+          </TableCell>
+        </tr>
+      </tbody>
+    </table>
+  </Table>
+</DuplicateList>

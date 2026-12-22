@@ -1,0 +1,72 @@
+import "../account-list/style.css";
+import { File } from "@elements/app";
+import { Alert } from "@elements/ui/alert";
+import { FileUpload } from "@elements/ui/file-upload";
+import { AccountViewData, CsvFileResult } from "../../models";
+import { importCsvFiles } from "../../rpc";
+
+interface DropState {
+  files: File[];
+  error: string;
+}
+
+/* Imports the files as soon as they are dropped or picked, then empties the list. */
+function onAccept(
+  accountId: string,
+  accepted: File[],
+  drop: DropState,
+  onImported: (data: AccountViewData) => void,
+) {
+  drop.error = "";
+
+  try {
+    onImported(importCsvFiles(accountId, accepted));
+  }
+  catch (err) {
+    drop.error = (err as Error).message;
+  }
+
+  drop.files = [];
+}
+
+/**
+ * The drop area for a bank's CSV downloads. Drop or pick one file or
+ * several. Each is imported at once into the account, and `onImported` is
+ * called with the account page's new data. `results` lists, per file, the
+ * rows added, the rows skipped as already imported and the possible
+ * duplicates, or the reason the file was refused.
+ */
+<CsvDrop (
+  accountId: string,
+  results: CsvFileResult[] = [],
+  onImported: (data: AccountViewData) => void = () => {},
+  private drop: DropState = {
+    files: [],
+    error: "",
+  },
+)>
+  <div class="stack is-md bank-feeds-csv-drop">
+    <FileUpload
+      files={drop.files}
+      accept={[".csv", "text/csv"]}
+      maxFiles={50}
+      preview={false}
+      hint="CSV files downloaded from the bank. The columns are found from the file."
+      onFileAccept={(details) => onAccept(accountId, details.files, drop, onImported)}
+    />
+
+    <Alert e:if={drop.error !== ""} variant="danger" title="The import failed" description={drop.error} />
+
+    <ul e:if={results.length > 0} class="stack is-xs bank-feeds-csv-results">
+      <li e:for={each of results}>
+        <strong>{each.name}</strong>
+        <span e:if={each.result}>
+          : {each.result!.added} added, {each.result!.skipped} skipped as already imported,
+          {each.result!.duplicates} possible duplicates<span e:if={each.result!.pending > 0}>,
+          {each.result!.pending} pending and not imported</span>
+        </span>
+        <span e:else>: refused. {each.error}</span>
+      </li>
+    </ul>
+  </div>
+</CsvDrop>

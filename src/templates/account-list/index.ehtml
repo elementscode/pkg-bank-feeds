@@ -1,0 +1,43 @@
+import "./style.css";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../models";
+
+/**
+ * The bank accounts as a table: each account, its kind, its balance, the
+ * number of its transactions and the day of its last import. `path` is
+ * where the app mounted the router, and each account links to its page
+ * under it.
+ */
+<AccountList (
+  accounts: AccountSummary[],
+  path: string = "/bank",
+)>
+  <Table label="Bank accounts" class="bank-feeds-account-list">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Account</TableHead>
+          <TableHead>Bank</TableHead>
+          <TableHead>Kind</TableHead>
+          <TableHead align="end">Transactions</TableHead>
+          <TableHead>Last import</TableHead>
+          <TableHead align="end">Balance</TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr e:for={each of accounts}>
+          <TableCell>
+            <a class="link-action" href={`${path}/accounts/${each.account.id}`}>
+              {each.account.name}
+            </a>
+          </TableCell>
+          <TableCell class="bank-feeds-muted">{accountLabel(each.account)}</TableCell>
+          <TableCell>{each.account.kind}</TableCell>
+          <TableCell align="end">{each.transactions}</TableCell>
+          <TableCell class="bank-feeds-muted">{formatDay(each.lastImportAt)}</TableCell>
+          <TableCell align="end">{formatMoney(each.balanceCents)}</TableCell>
+        </tr>
+      </tbody>
+    </table>
+  </Table>
+</AccountList>

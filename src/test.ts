@@ -1,7 +1,12 @@
-import { test, equal, throws, db } from "@elements/app";
+import { File, Request, test, equal, throws, db } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
 import { BankAccount, BankTransaction, parseCents } from "./models";
+import { accountPage, accountsPage, statementPage } from "./pages";
+import { importCsvFiles } from "./rpc";
+import AccountPage from "./pages/account/template";
+import AccountsPage from "./pages/accounts/template";
+import StatementPage from "./pages/statement/template";
 import {
   accountBalance,
   addStatement,
@@ -41,6 +46,11 @@ const DEBIT_CREDIT = [
 
 function checking(): BankAccount {
   return upsertAccount({ name: "Checking", kind: "checking", institution: "Test Bank", mask: "0001" });
+}
+
+/* A request with path parameters, which is all a page function reads. */
+function request(params: Record<string, string>): Request {
+  return { params } as unknown as Request;
 }
 
 interface Reported {
@@ -325,7 +335,7 @@ test("bank feeds", () => {
 
     configure({}, {
       ledgerBalance: (code, asOf) => {
-        return code === "1010" && asOf === "2026-12-31" ? 194475 : 0;
+        return code === "1010" && asOf === "2026-12-31" ? 193975 : 0;
       },
     });
 
@@ -347,7 +357,7 @@ test("bank feeds", () => {
 
     equal(first.bankFeedBalanceCents, 194975);
     equal(first.feedDifferenceCents, 0);
-    equal(first.ledgerBalanceCents, 194475);
+    equal(first.ledgerBalanceCents, 193975);
     equal(first.ledgerDifferenceCents, 500);
     equal(first.transactions.map((t) => t.sourceId), ["r2", "r1"]);
 
@@ -388,5 +398,62 @@ test("bank feeds", () => {
     equal(rows.length, 6);
     equal(rows[1].slice(0, 5), ["2026-12-01", "CHECK", "-250.25", "posted", "csv"]);
     equal(JSON.parse(rows[1][6]).checkNumber, "1042");
+  });
+
+  test("a page refuses when the app passed no authorize hook", () => {
+    configure({}, {});
+
+    throws(() => {
+      accountsPage(request({}));
+    });
+  });
+
+  test("dropped files are imported one by one, and a file that cannot be read is refused with its reason", () => {
+    configure({}, { authorize: () => {} });
+
+    const account = checking();
+    const encoder = new TextEncoder();
+
+    const data = importCsvFiles(account.id, [
+      { name: "december.csv", data: encoder.encode(WELLS_FARGO) } as File,
+      { name: "notes.csv", data: encoder.encode("Name,Amount\nRent,900.00\n") } as File,
+    ]);
+
+    equal(data.results.map((each) => each.name), ["december.csv", "notes.csv"]);
+    equal(data.results[0].result!.added, 4);
+    equal(data.results[1].result, null);
+    equal(data.results[1].error, "The file has no date column.");
+    equal(data.transactions.length, 4);
+    equal(data.summary.balanceCents, 93975);
+  });
+
+  test("the pages render their views with links under the mount path", () => {
+    configure({ path: "/money" }, { authorize: () => {} });
+
+    const account = checking();
+
+    importCsv(account.id, WELLS_FARGO);
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStart: "2026-12-01",
+      periodEnd: "2026-12-31",
+      endingBalanceCents: 93975,
+    });
+
+    const accounts = new AccountsPage(accountsPage(request({}))).toHtml();
+
+    equal(accounts.includes(`href='/money/accounts/${account.id}'`), true);
+    equal(accounts.includes("$939.75"), true);
+
+    const one = new AccountPage(accountPage(request({ id: account.id }))).toHtml();
+
+    equal(one.includes("CUSTOMER DEPOSIT, INVOICE 7"), true);
+    equal(one.includes("($250.25)"), true);
+
+    const page = new StatementPage(statementPage(request({ statementId: statement.id }))).toHtml();
+
+    equal(page.includes("Mark reconciled"), true);
+    equal(page.includes("href='/money/reconcile'"), true);
   });
 });

@@ -209,6 +209,29 @@ export interface AccountsViewData {
   accounts: AccountSummary[];
 }
 
+/** The fields of the form that adds a bank account. */
+export interface AccountForm {
+  name: string;
+  institution: string;
+  mask: string;
+  kind: string;
+}
+
+/** The fields of the form that sets an account's opening balance and ledger account. */
+export interface AccountSettingsForm {
+  openingBalance: string;
+  openingBalanceOn: string;
+  ledgerAccountCode: string;
+}
+
+/** The fields of the form that adds a statement. Amounts are typed in dollars. */
+export interface StatementForm {
+  accountId: string;
+  periodStart: string;
+  periodEnd: string;
+  endingBalance: string;
+}
+
 /** The attributes of AccountView, returned by accountPage. */
 export interface AccountViewData {
   path: string;
@@ -268,4 +291,25 @@ export function parseCents(text: string): number | null {
   const cents = Math.round(Number(cleaned) * 100);
 
   return negative ? -cents : cents;
+}
+
+const accountingDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  currencySign: "accounting",
+});
+
+/** Whole cents as dollars in accounting notation: a negative amount is in parentheses. */
+export function formatMoney(cents: number): string {
+  return accountingDollars.format(toDollars(cents));
+}
+
+/** The day of a timestamp, "2026-12-14", in UTC, so the server and the browser print the same text. */
+export function formatDay(at: Date | null): string {
+  return at ? new Date(at).toISOString().slice(0, 10) : "";
+}
+
+/** "Test Bank 0001" for an account, from its institution and the last four digits. */
+export function accountLabel(account: BankAccount): string {
+  return [account.institution, account.mask].filter((part) => part !== "").join(" ");
 }

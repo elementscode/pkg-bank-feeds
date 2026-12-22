@@ -1,0 +1,126 @@
+import { Alert } from "@elements/ui/alert";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import {
+  AccountSettingsForm,
+  AccountSummary,
+  AccountViewData,
+  BankTransaction,
+  CsvFileResult,
+  PossibleDuplicate,
+  accountLabel,
+  formatMoney,
+  toDollars,
+} from "../../models";
+import { decideDuplicate, saveAccountSettings } from "../../rpc";
+import { CsvDrop } from "../csv-drop";
+import { DuplicateList } from "../duplicate-list";
+import { TransactionList } from "../transaction-list";
+
+interface AccountState {
+  data: AccountViewData;
+  form: AccountSettingsForm;
+  error: string;
+}
+
+function settingsOf(summary: AccountSummary): AccountSettingsForm {
+  return {
+    openingBalance: toDollars(summary.account.openingBalanceCents).toFixed(2),
+    openingBalanceOn: summary.account.openingBalanceOn ?? "",
+    ledgerAccountCode: summary.account.ledgerAccountCode,
+  };
+}
+
+function onDecide(state: AccountState, id: string, same: boolean) {
+  state.error = "";
+
+  try {
+    state.data = decideDuplicate(state.data.summary.account.id, id, same);
+  }
+  catch (err) {
+    state.error = (err as Error).message;
+  }
+}
+
+function onSaveSettings(state: AccountState) {
+  state.error = "";
+
+  try {
+    state.data = saveAccountSettings(state.data.summary.account.id, state.form);
+    state.form = settingsOf(state.data.summary);
+  }
+  catch (err) {
+    state.error = (err as Error).message;
+  }
+}
+
+/**
+ * The whole page of one bank account: its balance, the drop area for CSV
+ * files with what the last drop did, the possible duplicates to decide, the
+ * opening balance form and the transactions. Its attributes are what
+ * `accountPage(req)` returns.
+ */
+<AccountView (
+  path: string,
+  summary: AccountSummary,
+  transactions: BankTransaction[],
+  duplicates: PossibleDuplicate[],
+  results: CsvFileResult[] = [],
+  private state: AccountState = {
+    data: { path, summary, transactions, duplicates, results },
+    form: settingsOf(summary),
+    error: "",
+  },
+)>
+  <div class="stack is-xl bank-feeds-account-view">
+    <header class="cluster">
+      <div class="stack is-xs">
+        <p class="eyebrow">{accountLabel(state.data.summary.account)} {state.data.summary.account.kind}</p>
+        <h1>{state.data.summary.account.name}</h1>
+        <p class="lede">Balance {formatMoney(state.data.summary.balanceCents)}</p>
+      </div>
+      <ButtonLink href={path}>All accounts</ButtonLink>
+      <ButtonLink href={`${path}/reconcile`}>Reconcile</ButtonLink>
+    </header>
+
+    <Alert e:if={state.error !== ""} variant="danger" title="That did not work" description={state.error} />
+
+    <section class="stack is-md">
+      <h2>Import a CSV file</h2>
+      <CsvDrop
+        accountId={state.data.summary.account.id}
+        results={state.data.results}
+        onImported={(fresh) => state.data = fresh}
+      />
+    </section>
+
+    <section e:if={state.data.duplicates.length > 0} class="stack is-md">
+      <h2>Possible duplicates</h2>
+      <p>Each row below has the same date and amount as a transaction from another source. It is not added until you decide.</p>
+      <DuplicateList duplicates={state.data.duplicates} onDecide={(id, same) => onDecide(state, id, same)} />
+    </section>
+
+    <section class="stack is-md">
+      <h2>Opening balance</h2>
+
+      <form class="cluster" onsubmit={() => onSaveSettings(state)}>
+        <Field label="Opening balance" description="A balance owed on a card is negative.">
+          <Input value={state.form.openingBalance} inputmode="decimal" />
+        </Field>
+        <Field label="At the start of" description="Transactions from this day on are counted.">
+          <Input type="date" value={state.form.openingBalanceOn} />
+        </Field>
+        <Field label="Ledger account code" description="The ledger account compared when reconciling.">
+          <Input value={state.form.ledgerAccountCode} />
+        </Field>
+        <Button type="submit">Save</Button>
+      </form>
+    </section>
+
+    <section class="stack is-md">
+      <h2>Transactions</h2>
+      <TransactionList transactions={state.data.transactions} />
+    </section>
+  </div>
+</AccountView>

@@ -1,0 +1,20 @@
+import { AccountSummary, BankTransaction, CsvFileResult, PossibleDuplicate } from "../../models";
+import { AccountView } from "../../templates/account-view";
+
+<html lang="en" class="page-bank-feeds-account" (
+  path: string,
+  summary: AccountSummary,
+  transactions: BankTransaction[],
+  duplicates: PossibleDuplicate[],
+  results: CsvFileResult[] = [],
+)>
+  <head>
+    <title>{summary.account.name}</title>
+    <meta name="description" content="A bank account's transactions and its CSV import.">
+  </head>
+  <body>
+    <main class="container">
+      <AccountView {path} {summary} {transactions} {duplicates} {results} />
+    </main>
+  </body>
+</html>

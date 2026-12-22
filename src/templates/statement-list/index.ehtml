@@ -1,0 +1,44 @@
+import "../account-list/style.css";
+import { Badge } from "@elements/ui/badge";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { StatementSummary, formatDay, formatMoney } from "../../models";
+
+/**
+ * The bank statements as a table: the account, the period, the ending
+ * balance and whether it is reconciled. Each period links to its reconcile
+ * page under `path`.
+ */
+<StatementList (
+  statements: StatementSummary[],
+  path: string = "/bank",
+)>
+  <Table label="Statements" class="bank-feeds-statement-list">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Period</TableHead>
+          <TableHead>Account</TableHead>
+          <TableHead align="end">Ending balance</TableHead>
+          <TableHead>Status</TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr e:for={each of statements}>
+          <TableCell>
+            <a class="link-action" href={`${path}/reconcile/${each.statement.id}`}>
+              {each.statement.periodStart} to {each.statement.periodEnd}
+            </a>
+          </TableCell>
+          <TableCell>{each.account.name}</TableCell>
+          <TableCell align="end">{formatMoney(each.statement.endingBalanceCents)}</TableCell>
+          <TableCell>
+            <Badge e:if={each.statement.reconciledAt} variant="success">
+              Reconciled {formatDay(each.statement.reconciledAt)}
+            </Badge>
+            <Badge e:else variant="neutral">Open</Badge>
+          </TableCell>
+        </tr>
+      </tbody>
+    </table>
+  </Table>
+</StatementList>

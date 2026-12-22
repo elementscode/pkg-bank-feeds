@@ -1,0 +1,37 @@
+import "../account-list/style.css";
+import { Badge } from "@elements/ui/badge";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { BankTransaction, formatMoney } from "../../models";
+
+/**
+ * Transactions as a table: the day, the description, where the row came
+ * from and the signed amount. A pending transaction is marked.
+ */
+<TransactionList (
+  transactions: BankTransaction[],
+  label: string = "Transactions",
+)>
+  <Table {label} class="bank-feeds-transaction-list">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Date</TableHead>
+          <TableHead>Description</TableHead>
+          <TableHead>Source</TableHead>
+          <TableHead align="end">Amount</TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr e:for={transaction of transactions}>
+          <TableCell class="bank-feeds-muted">{transaction.postedOn}</TableCell>
+          <TableCell wrap>
+            {transaction.description}
+            <Badge e:if={transaction.pending} variant="warning">Pending</Badge>
+          </TableCell>
+          <TableCell class="bank-feeds-muted">{transaction.source}</TableCell>
+          <TableCell align="end">{formatMoney(transaction.amountCents)}</TableCell>
+        </tr>
+      </tbody>
+    </table>
+  </Table>
+</TransactionList>

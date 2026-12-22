@@ -1,0 +1,17 @@
+import { AccountSummary } from "../../models";
+import { AccountsView } from "../../templates/accounts-view";
+
+<html lang="en" class="page-bank-feeds-accounts" (
+  path: string,
+  accounts: AccountSummary[],
+)>
+  <head>
+    <title>Bank accounts</title>
+    <meta name="description" content="Every bank account with its balance and last import.">
+  </head>
+  <body>
+    <main class="container">
+      <AccountsView {path} {accounts} />
+    </main>
+  </body>
+</html>

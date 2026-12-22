@@ -1,0 +1,17 @@
+import { Reconciliation } from "../../models";
+import { StatementView } from "../../templates/statement-view";
+
+<html lang="en" class="page-bank-feeds-statement" (
+  path: string,
+  reconciliation: Reconciliation,
+)>
+  <head>
+    <title>Reconcile a statement</title>
+    <meta name="description" content="A statement's ending balance against the bank feed and the ledger.">
+  </head>
+  <body>
+    <main class="container">
+      <StatementView {path} {reconciliation} />
+    </main>
+  </body>
+</html>

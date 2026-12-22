@@ -1,0 +1,41 @@
+import "../account-list/style.css";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { Reconciliation, formatMoney } from "../../models";
+
+/**
+ * A statement's ending balance beside the bank-feed balance and the ledger
+ * balance, with each difference. The ledger row is left out when the app
+ * passed no ledgerBalance hook or the account has no ledger account code.
+ */
+<ReconcileSummary (
+  reconciliation: Reconciliation,
+)>
+  <Table label="Balances" class="bank-feeds-reconcile-summary">
+    <table>
+      <thead>
+        <tr>
+          <TableHead>Balance on {reconciliation.statement.periodEnd}</TableHead>
+          <TableHead align="end">Amount</TableHead>
+          <TableHead align="end">Difference from the statement</TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <TableCell>Statement ending balance</TableCell>
+          <TableCell align="end">{formatMoney(reconciliation.statement.endingBalanceCents)}</TableCell>
+          <TableCell align="end"></TableCell>
+        </tr>
+        <tr>
+          <TableCell>Bank feed: opening balance plus transactions</TableCell>
+          <TableCell align="end">{formatMoney(reconciliation.bankFeedBalanceCents)}</TableCell>
+          <TableCell align="end">{formatMoney(reconciliation.feedDifferenceCents)}</TableCell>
+        </tr>
+        <tr e:if={reconciliation.ledgerBalanceCents !== null}>
+          <TableCell>Ledger account {reconciliation.account.ledgerAccountCode}</TableCell>
+          <TableCell align="end">{formatMoney(reconciliation.ledgerBalanceCents ?? 0)}</TableCell>
+          <TableCell align="end">{formatMoney(reconciliation.ledgerDifferenceCents ?? 0)}</TableCell>
+        </tr>
+      </tbody>
+    </table>
+  </Table>
+</ReconcileSummary>
