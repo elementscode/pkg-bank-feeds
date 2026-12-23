@@ -5,6 +5,264 @@ app. A vendor package such as `@elements/bank-feeds-plaid` writes transactions
 through the functions this package exports. The package does not import a
 ledger. The app passes hooks that post each transaction to its ledger.
 
+## Integration
+
+Each block below is copied from the `services` reference app, where the
+build type checks it.
+
+### Install
+
+```bash Terminal
+elements install @elements/bank-feeds
+```
+
+The package alone imports a bank's CSV download. To read transactions from
+the bank itself, also install a vendor package such as
+`@elements/bank-feeds-plaid`.
+
+### Config Keys
+
+```jsoc config.jsoc
+bankFeeds: {
+  path: "/b/bank",
+},
+```
+
+`path` is the path the app routes the accounts page at, and every link in
+the package's pages starts with it. The key works in development with no
+value: `path` is `"/bank"` when the key is left out. It needs no other value
+in production.
+
+### Setup
+
+The `configure` call goes in the app's `setup/packages.ts`, which the web
+server, the job worker and the tests all run.
+
+```ts setup/packages.ts
+import config from "#config";
+import * as auth from "@elements/auth";
+import * as bankFeeds from "@elements/bank-feeds";
+import {
+  bankSignedBalance,
+  correctBankTransaction,
+  importBankTransaction,
+  ledgerAccountOptions,
+  withdrawBankTransaction,
+} from "#app/shared/books/bank";
+import { authorizeBankFeeds } from "#app/shared/guard";
+
+/* The name of the user with an id, or "" when no user has the id. */
+function userName(userId: string): string {
+  const user = auth.findUser(userId);
+
+  return user ? user.name || user.email : "";
+}
+
+bankFeeds.configure(config.bankFeeds, {
+  authorize: authorizeBankFeeds,
+  onTransaction: importBankTransaction,
+  onTransactionChanged: correctBankTransaction,
+  onTransactionRemoved: withdrawBankTransaction,
+  ledgerBalance: bankSignedBalance,
+  ledgerAccounts: ledgerAccountOptions,
+  currentUserId: () => auth.currentUser()?.id ?? null,
+  userName,
+});
+```
+
+Every hook is optional. With no `authorize` hook, every page and every
+`@rpc` function of the package refuses.
+
+### Routes
+
+The package has four pages and no router. The app routes each page in
+`index.ts`, under the `path` key. The pages link to one another at these
+four paths, so the app routes all four.
+
+```ts index.ts
+import bankAccounts from "#app/pages/bank/accounts";
+import bankAccount from "#app/pages/bank/account";
+import bankReconcile from "#app/pages/bank/reconcile";
+import bankStatement from "#app/pages/bank/statement";
+
+app.route("/b/bank", bankAccounts);
+app.route("/b/bank/accounts/:id", bankAccount);
+app.route("/b/bank/reconcile", bankReconcile);
+app.route("/b/bank/reconcile/:statementId", bankStatement);
+```
+
+Each route is a wrapper page of the app: a folder with two files. `index.ts`
+calls the package's `load(req, res)`, and `template.ehtml` holds `<html>`,
+the app's layout and the package's template. The account page of the
+`services` app is below. The other three pages differ only in the page's
+name: `accounts` (`Accounts`, `AccountsData`), `reconcile` (`Reconcile`,
+`ReconcileData`) and `statement` (`Statement`, `StatementData`). `shellFor`,
+`Shell`, `SiteLayout`, the favicon and `style.css` are the app's own files.
+
+```ts app/pages/bank/account/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/bank-feeds/pages/account";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    shell: shellFor(req),
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml app/pages/bank/account/template.ehtml
+import "./style.css";
+import favicon from "#app/shared/assets/favicons/favicon.svg";
+import type { AccountData } from "@elements/bank-feeds/pages/account";
+import { Account } from "@elements/bank-feeds/pages/account/template";
+import { Shell } from "#app/shared/site";
+import { SiteLayout } from "#app/shared/templates/site-layout";
+
+<html lang="en" class="page-bank-account" (
+  shell: Shell = { sidebarOpen: true, userName: "" },
+  data: AccountData,
+)>
+  <head>
+    <title>{data.title}</title>
+    <meta name="description" content="One bank account's transactions, and a drop area for its CSV download.">
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+  </head>
+  <body>
+    <SiteLayout {shell} active="bank">
+      <Account {data} />
+    </SiteLayout>
+  </body>
+</html>
+```
+
+The accounts page and the reconcile page write `data.title` as their
+heading. The `services` app names the accounts page in its route:
+
+```ts app/pages/bank/accounts/index.ts
+data: { ...load(req, res), title: "Bank Accounts" },
+```
+
+### Menu
+
+The menu entries go in the list of the app's menu file,
+`app/shared/templates/site-layout/index.ehtml`. The account page and the
+statement page have no entry, because the accounts page and the reconcile
+page link to them. `audience` is a field of the `services` app's menu: the
+app shows the link to people with the finance role.
+
+```ts app/shared/templates/site-layout/index.ehtml
+{ page: "bank", label: "Bank Accounts", href: "/b/bank", icon: "folder", audience: "finance" },
+{ page: "reconcile", label: "Reconcile", href: "/b/bank/reconcile", icon: "check-circle", audience: "finance" },
+```
+
+### Hooks
+
+`onTransaction`, `onTransactionChanged`, `onTransactionRemoved`,
+`ledgerBalance` and `ledgerAccounts` connect the package to
+`@elements/accounting-ledger`. The package calls each `on` hook inside the
+database transaction that writes the bank transaction, so the ledger's rows
+commit with the bank transaction. The five functions below are from
+`app/shared/books/bank.ts` of the `services` app. `ledgerAccountIdFor` is a
+function of the same file that returns the id of the ledger account a bank
+account posts to, and adds a ledger account when the bank account has none.
+
+```ts app/shared/books/bank.ts
+import * as ledger from "@elements/accounting-ledger";
+import type { BankAccount, BankTransaction } from "@elements/bank-feeds";
+import { AccountKind } from "@elements/accounting-ledger/models";
+
+/** @server */
+export function importBankTransaction(transaction: BankTransaction, account: BankAccount): void {
+  const cashAccountId = ledgerAccountIdFor(account);
+
+  ledger.importTransactions(
+    [
+      {
+        source: "bank",
+        sourceId: transaction.id,
+        postedOn: transaction.postedOn,
+        description: transaction.description,
+        amountCents: transaction.amountCents,
+        cashAccountId,
+      },
+    ],
+    { classify: false },
+  );
+}
+
+/** @server */
+export function correctBankTransaction(transaction: BankTransaction): void {
+  ledger.correctImport("bank", transaction.id, {
+    postedOn: transaction.postedOn,
+    description: transaction.description,
+    amountCents: transaction.amountCents,
+  });
+}
+
+/** @server */
+export function withdrawBankTransaction(transaction: BankTransaction): void {
+  ledger.withdrawImport("bank", transaction.id);
+}
+
+/** @server */
+export function bankSignedBalance(ledgerAccountId: string, asOf: string): number {
+  const account = ledger.findAccountById(ledgerAccountId);
+  const cents = ledger.ledgerBalance(account.code, asOf);
+
+  if (account.kind === AccountKind.Liability) {
+    return -cents;
+  }
+
+  return cents;
+}
+
+/** @server */
+export function ledgerAccountOptions(): { id: string; label: string }[] {
+  return ledger.listAccounts().map((account) => {
+    return { id: account.id, label: `${account.code} ${account.name}` };
+  });
+}
+```
+
+`importBankTransaction` stores each posted bank transaction in the ledger as
+an import, which a saved rule of the ledger posts as a journal entry or
+which waits on the ledger's review page. `correctBankTransaction` and
+`withdrawBankTransaction` correct or withdraw that import when the bank
+changes or removes the transaction. `bankSignedBalance` returns the ledger's
+balance for reconcile, negative for a balance owed on a card, and
+`ledgerAccountOptions` fills the select of ledger accounts on the account
+page.
+
+`authorize`, `currentUserId` and `userName` connect the package to
+`@elements/auth`. `currentUserId` and `userName` are in the `configure` call
+above. The package passes `authorize` a `BankFeedsAction` and allows the
+action only when the hook returns `true`. The `services` app keeps one row
+for each action in `app/shared/guard.ts`. `FINANCE` is the app's list of
+role names, `["staff", "finance"]`.
+
+```ts app/shared/guard.ts
+import { BankFeedsAction } from "@elements/bank-feeds/models";
+import * as auth from "@elements/auth";
+import { FINANCE } from "./access";
+
+const BANK_FEEDS: Record<BankFeedsAction, string[]> = {
+  [BankFeedsAction.Read]: FINANCE,
+  [BankFeedsAction.Import]: FINANCE,
+  [BankFeedsAction.ManageAccounts]: FINANCE,
+  [BankFeedsAction.Reconcile]: FINANCE,
+};
+
+/** @server */
+export function authorizeBankFeeds(action: BankFeedsAction): boolean {
+  auth.requireRoles(BANK_FEEDS[action]);
+
+  return true;
+}
+```
+
 ## Tables
 
 All in the Postgres schema `bankFeeds`, made by one migration. Every table
@@ -27,21 +285,13 @@ negative.
 `raw` is the CSV row or the vendor's object exactly as received. It is an
 archive: no query reads a field of it.
 
-Enum types, each with a TypeScript `enum` of the same labels exported from
-`@elements/bank-feeds` and `@elements/bank-feeds/models`:
-
-| Postgres type | Labels | TypeScript |
-|---|---|---|
-| `bankFeeds.accountKind` | `checking`, `savings`, `card` | `BankAccountKind.Checking`, `.Savings`, `.Card` |
-| `bankFeeds.duplicateStatus` | `open`, `confirmed`, `rejected` | `DuplicateStatus.Open`, `.Confirmed`, `.Rejected` |
-
 References to another package's rows are plain `uuid` columns with no
 foreign key, which the app fills:
 
 | Column | Points at |
 |---|---|
-| `accounts.ledgerAccountId` | The app's ledger account, such as a row of `ledger.accounts`. |
-| `statements.reconciledByUserId`, `possibleDuplicates.decidedByUserId` | The app's user, such as a row of `identity.users`. |
+| `accounts.ledgerAccountId` | The app's ledger account, such as a row of `accountingLedger.accounts`. |
+| `statements.reconciledByUserId`, `possibleDuplicates.decidedByUserId` | The app's user, such as a row of `auth.users`. |
 
 What the database refuses:
 
@@ -60,7 +310,19 @@ What the database refuses:
   matched it.
 - An empty `name`, and `''` in a column that is null when empty.
 
-## Configure
+## Enums
+
+Each Postgres enum type has a TypeScript `enum` of the same labels, exported
+from `@elements/bank-feeds` and `@elements/bank-feeds/models`:
+
+| Postgres type | Labels | TypeScript |
+|---|---|---|
+| `bankFeeds.accountKind` | `checking`, `savings`, `card` | `BankAccountKind.Checking`, `.Savings`, `.Card` |
+| `bankFeeds.duplicateStatus` | `open`, `confirmed`, `rejected` | `DuplicateStatus.Open`, `.Confirmed`, `.Rejected` |
+
+## Configuration
+
+"Integration" above has the `configure` call as an app writes it.
 
 ```ts
 configure(opts?: BankFeedsOptions, hooks?: BankFeedsHooks): void
@@ -72,7 +334,9 @@ Options, from the app's `config.jsoc`:
 |---|---|---|---|
 | `path` | `string` | `"/bank"` | The path the app routes the accounts page at. Links in the pages start with it. |
 
-Hooks. A hook whose name starts with `on` is called inside the same
+## Hooks
+
+A hook whose name starts with `on` is called inside the same
 `db.tx()` as the write it reports, so a throw from the hook rolls back the
 transaction row too.
 
@@ -94,7 +358,7 @@ call. `authorizeAsync` throws `ForbiddenError` unless the hook's answer is
 `true`. Each other hook is called the same way, through a function in
 `src/configure.ts` with a `@redirect` build tag.
 
-## Actions
+## Permissions
 
 `BankFeedsAction` is an enum exported from `@elements/bank-feeds` and
 `@elements/bank-feeds/models`. Each page's `load` function and each `@rpc`
@@ -111,7 +375,7 @@ The `@rpc` functions are in `src/rpc.ts` and the pages' templates call them. An 
 function returns the data of the page the person is on after its write, and
 it calls `authorize` once, with its own action.
 
-## Functions
+## Exports
 
 All carry the `@server` build tag and are exported from `@elements/bank-feeds`.
 
@@ -143,7 +407,7 @@ All carry the `@server` build tag and are exported from `@elements/bank-feeds`.
 amount in accounting notation in the currency with that ISO 4217 code, and in
 US dollars when no code is passed. Every page passes the account's `currency`.
 
-## CSV import
+## CSV Import
 
 `importCsv` reads the column layout from the file:
 
@@ -196,95 +460,12 @@ no stylesheet.
 
 The app imports `load` and the data type from
 `@elements/bank-feeds/pages/<folder>` and the template from
-`@elements/bank-feeds/pages/<folder>/template`:
+`@elements/bank-feeds/pages/<folder>/template`. "Routes" in "Integration"
+has the two files of an app page.
 
-```ts
-// app/pages/bank/account/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/bank-feeds/pages/account";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    data: load(req, res),
-  });
-}
-```
-
-```ehtml
-// app/pages/bank/account/template.ehtml
-import type { AccountData } from "@elements/bank-feeds/pages/account";
-import { Account } from "@elements/bank-feeds/pages/account/template";
-import { SiteLayout } from "#app/shared/templates/site-layout";
-
-<html lang="en" (
-  data: AccountData,
-)>
-  <head>
-    <title>{data.title}</title>
-  </head>
-  <body>
-    <SiteLayout>
-      <Account {data} />
-    </SiteLayout>
-  </body>
-</html>
-```
-
-`SiteLayout` is the app's own layout template.
+## Templates
 
 The pages are built from these templates, which an app can import on their
 own from `@elements/bank-feeds/templates/<name>`: `account-list`,
 `transaction-list`, `csv-drop` (the drop area for CSV files),
 `duplicate-list`, `statement-list` and `reconcile-summary`.
-
-## The app's index.ts
-
-The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests. The routes go in `index.ts`.
-
-```ts
-import * as bankFeeds from "@elements/bank-feeds";
-import bankAccounts from "#app/pages/bank/accounts";
-import bankAccount from "#app/pages/bank/account";
-import bankReconcile from "#app/pages/bank/reconcile";
-import bankStatement from "#app/pages/bank/statement";
-
-bankFeeds.configure(config.bankFeeds, {
-  authorize: (action) => {
-    switch (action) {
-      case bankFeeds.BankFeedsAction.Read:
-        requireUser();
-        break;
-
-      case bankFeeds.BankFeedsAction.Import:
-      case bankFeeds.BankFeedsAction.Reconcile:
-        requireRole("bookkeeper");
-        break;
-
-      case bankFeeds.BankFeedsAction.ManageAccounts:
-        requireRole("owner");
-        break;
-    }
-
-    return true;
-  },
-  onTransaction: (transaction, account) => importToLedger(transaction, account),
-  onTransactionChanged: (transaction, previous, account) => changeInLedger(transaction, previous, account),
-  ledgerBalance: (ledgerAccountId, asOf) => ledgerBalanceCents(ledgerAccountId, asOf),
-  ledgerAccounts: () => cashAndCardAccounts(),
-  currentUserId: () => currentUser().id,
-  userName: (userId) => findUser(userId).name,
-});
-
-app.route("/bank", bankAccounts);
-app.route("/bank/accounts/:id", bankAccount);
-app.route("/bank/reconcile", bankReconcile);
-app.route("/bank/reconcile/:statementId", bankStatement);
-```
-
-`requireUser`, `requireRole`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents`,
-`cashAndCardAccounts`, `currentUser` and `findUser` are the app's own functions, and the four `#app/pages/bank` routes
-are the app's files shown under Pages. The hook returns `true` after its role check,
-because any other answer refuses. A hook that takes no argument, calls `requireUser()` and returns `true`
-decides every action the same way.

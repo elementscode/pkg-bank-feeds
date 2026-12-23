@@ -1,5 +1,6 @@
 {
   name: "@elements/bank-feeds",
+  description: "Bank accounts and their transactions: CSV import, possible duplicates held for a person to decide, and reconcile against a bank statement, on four pages.",
   version: "0.1.0",
 
   package: {
