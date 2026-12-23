@@ -15,8 +15,8 @@ export interface AccountLinks {
   /** The accounts page. */
   accounts: string;
 
-  /** The reconcile page. */
-  reconcile: string;
+  /** The reconcile page. Null when the app has no reconcile page: the Reconcile button is not drawn. */
+  reconcile: string | null;
 }
 
 /** What one account's page draws. */

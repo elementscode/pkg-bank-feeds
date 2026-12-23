@@ -1084,4 +1084,41 @@ test("bank feeds", () => {
     equal(list.includes("No statement yet"), false);
     onlyGivenLinks(list);
   });
+
+  test("an app with no reconcile page passes null, and neither page draws the Reconcile button", () => {
+    configure({}, { authorize: () => true });
+
+    const account = checking();
+
+    const accounts = new Accounts({
+      data: loadAccounts(request({}), response),
+      links: { ...ACCOUNTS_LINKS, reconcile: null },
+    }).toHtml();
+
+    equal(targets(accounts).includes(`/t-account/${account.id}`), true);
+    equal(accounts.includes("Reconcile"), false);
+    onlyGivenLinks(accounts);
+
+    const one = new Account({
+      data: loadAccount(request({ id: account.id }), response),
+      links: { ...ACCOUNT_LINKS, reconcile: null },
+    }).toHtml();
+
+    equal(targets(one).includes("/t-accounts"), true);
+    equal(one.includes(">Reconcile<"), false);
+    onlyGivenLinks(one);
+
+    /* With the link, both pages draw the button. */
+    const linked = new Accounts({ data: loadAccounts(request({}), response), links: ACCOUNTS_LINKS }).toHtml();
+
+    equal(linked.includes("Reconcile"), true);
+    equal(targets(linked).includes("/t-reconcile"), true);
+
+    const linkedOne = new Account({
+      data: loadAccount(request({ id: account.id }), response),
+      links: ACCOUNT_LINKS,
+    }).toHtml();
+
+    equal(targets(linkedOne).includes("/t-reconcile"), true);
+  });
 });

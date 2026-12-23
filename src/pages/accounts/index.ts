@@ -8,8 +8,8 @@ export interface AccountsLinks {
   /** The page of the account with the id. */
   account: (id: string) => string;
 
-  /** The reconcile page. */
-  reconcile: string;
+  /** The reconcile page. Null when the app has no reconcile page: the Reconcile button is not drawn. */
+  reconcile: string | null;
 }
 
 /** What the accounts page draws. */

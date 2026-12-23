@@ -74,7 +74,7 @@ function onAdd(state: AccountsState) {
 )>
   <div class="stack is-xl bank-feeds-accounts">
     <PageHeader label="Bank" title={data.title}>
-      <ButtonLink slot="actions" href={links.reconcile}>Reconcile</ButtonLink>
+      <ButtonLink e:if={links.reconcile !== null} slot="actions" href={links.reconcile ?? ""}>Reconcile</ButtonLink>
     </PageHeader>
 
     <form data-bank-feeds-form onsubmit={() => onAdd(state)}>

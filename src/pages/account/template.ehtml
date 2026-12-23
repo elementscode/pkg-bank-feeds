@@ -170,7 +170,7 @@ function onSaveSettings(state: AccountState) {
       backHref={links.accounts}
       backText="Bank accounts"
     >
-      <ButtonLink slot="actions" href={links.reconcile}>Reconcile</ButtonLink>
+      <ButtonLink e:if={links.reconcile !== null} slot="actions" href={links.reconcile ?? ""}>Reconcile</ButtonLink>
     </PageHeader>
 
     <Card>
