@@ -1,15 +1,21 @@
 import { Request, Response } from "@elements/app";
-import { authorize, bankFeedsOptions } from "../../configure";
+import { authorize } from "../../configure";
 import { AccountSummary, BankFeedsAction } from "../../models";
 import { pageAccountSummaries } from "../../services";
+
+/** The links of the accounts page, which the app passes to its template. */
+export interface AccountsLinks {
+  /** The page of the account with the id. */
+  account: (id: string) => string;
+
+  /** The reconcile page. */
+  reconcile: string;
+}
 
 /** What the accounts page draws. */
 export interface AccountsData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** Where the app routes the bank pages. Links in the page start with it. */
-  path: string;
 
   /** One page of the accounts, in the order of their names. */
   accounts: AccountSummary[];
@@ -32,7 +38,6 @@ export interface AccountsData {
 export function accountsData(page: number = 1): AccountsData {
   return {
     title: "Bank accounts",
-    path: bankFeedsOptions().path,
     ...pageAccountSummaries(page),
   };
 }

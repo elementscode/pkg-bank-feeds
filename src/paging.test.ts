@@ -88,7 +88,7 @@ test("bank feeds paging", () => {
   });
 
   test("the account page reads the search and the page from the query and links each page", () => {
-    configure({ path: "/money" }, { authorize: () => true });
+    configure({}, { authorize: () => true });
 
     const accountId = accountWithTransactions();
     const data = loadAccount(request(accountId, { q: "rent", page: "2" }), response);
@@ -99,9 +99,10 @@ test("bank feeds paging", () => {
     equal(data.pages, 2);
     equal(data.transactions.length, 40);
 
-    const html = new Account({ data }).toHtml();
+    const html = new Account({ data, links: { accounts: "/t-accounts", reconcile: "/t-reconcile" } }).toHtml();
 
-    equal(html.includes(`/money/accounts/${accountId}?q=rent&amp;page=1#transactions`), true);
+    /* A page link is a query on the page the browser is on, with the search. */
+    equal(html.includes("href='?q=rent&amp;page=1#transactions'"), true);
     equal(html.includes("90 transactions"), true);
 
     const plain = loadAccount(request(accountId), response);

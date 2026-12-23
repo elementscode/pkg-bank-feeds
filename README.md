@@ -22,16 +22,9 @@ the bank itself, also install a vendor package such as
 
 ### Config Keys
 
-```jsoc config.jsoc
-bankFeeds: {
-  path: "/b/bank",
-},
-```
-
-`path` is the path the app routes the accounts page at, and every link in
-the package's pages starts with it. The key works in development with no
-value: `path` is `"/bank"` when the key is left out. It needs no other value
-in production.
+The package has no config key, so the app's `config.jsoc` has no `bankFeeds`
+section. The app's `index.ts` decides the path of every page, and each
+wrapper page passes the package's template the links it needs.
 
 ### Setup
 
@@ -39,7 +32,6 @@ The `configure` call goes in the app's `setup/packages.ts`, which the web
 server, the job worker and the tests all run.
 
 ```ts setup/packages.ts
-import config from "#config";
 import * as auth from "@elements/auth";
 import * as bankFeeds from "@elements/bank-feeds";
 import {
@@ -58,7 +50,7 @@ function userName(userId: string): string {
   return user ? user.name || user.email : "";
 }
 
-bankFeeds.configure(config.bankFeeds, {
+bankFeeds.configure({}, {
   authorize: authorizeBankFeeds,
   onTransaction: importBankTransaction,
   onTransactionChanged: correctBankTransaction,
@@ -76,8 +68,8 @@ Every hook is optional. With no `authorize` hook, every page and every
 ### Routes
 
 The package has four pages and no router. The app routes each page in
-`index.ts`, under the `path` key. The pages link to one another at these
-four paths, so the app routes all four.
+`index.ts` at a path of its own choice. The pages link to one another, so
+the app routes all four.
 
 ```ts index.ts
 import bankAccounts from "#app/pages/bank/accounts";
@@ -93,11 +85,13 @@ app.route("/b/bank/reconcile/:statementId", bankStatement);
 
 Each route is a wrapper page of the app: a folder with two files. `index.ts`
 calls the package's `load(req, res)`, and `template.ehtml` holds `<html>`,
-the app's layout and the package's template. The account page of the
-`services` scaffold is below. The other three pages differ only in the page's
-name: `accounts` (`Accounts`, `AccountsData`), `reconcile` (`Reconcile`,
-`ReconcileData`) and `statement` (`Statement`, `StatementData`). `shellFor`,
-`Shell`, `SiteLayout`, the favicon and `style.css` are the app's own files.
+the app's layout and the package's template. The template takes `data` and
+`links`: the paths of the pages it links to, which the app writes here
+because the app routed them. The account page is below. The other three
+pages differ in the page's name and in their `links`: `accounts` (`Accounts`,
+`AccountsData`), `reconcile` (`Reconcile`, `ReconcileData`) and `statement`
+(`Statement`, `StatementData`). `shellFor`, `Shell`, `SiteLayout`, the
+favicon and `style.css` are the app's own files.
 
 ```ts app/pages/bank/account/index.ts
 import { Request, Response } from "@elements/app";
@@ -132,11 +126,48 @@ import { SiteLayout } from "#app/shared/templates/site-layout";
   </head>
   <body>
     <SiteLayout {shell} active="bank">
-      <Account {data} />
+      <Account {data} links={{ accounts: "/b/bank", reconcile: "/b/bank/reconcile" }} />
     </SiteLayout>
   </body>
 </html>
 ```
+
+The other three templates take these links:
+
+```ehtml app/pages/bank/accounts/template.ehtml
+<Accounts
+  {data}
+  links={{
+    account: (id: string) => `/b/bank/accounts/${id}`,
+    reconcile: "/b/bank/reconcile",
+  }}
+/>
+```
+
+```ehtml app/pages/bank/reconcile/template.ehtml
+<Reconcile
+  {data}
+  links={{
+    accounts: "/b/bank",
+    statement: (id: string) => `/b/bank/reconcile/${id}`,
+  }}
+/>
+```
+
+```ehtml app/pages/bank/statement/template.ehtml
+<Statement
+  {data}
+  links={{
+    reconcile: "/b/bank/reconcile",
+    account: (id: string) => `/b/bank/accounts/${id}`,
+  }}
+/>
+```
+
+`links` is required, so a wrapper page that leaves a link out does not
+compile. The page links of a list and the search form of the account page
+are queries on the page the browser is on (`?page=2`, `?q=rent&page=2`), so
+they need no path.
 
 The accounts page and the reconcile page write `data.title` as their
 heading. The `services` scaffold names the accounts page in its route:
@@ -328,11 +359,8 @@ from `@elements/bank-feeds` and `@elements/bank-feeds/models`:
 configure(opts?: BankFeedsOptions, hooks?: BankFeedsHooks): void
 ```
 
-Options, from the app's `config.jsoc`:
-
-| Option | Type | Default | Meaning |
-|---|---|---|---|
-| `path` | `string` | `"/bank"` | The path the app routes the accounts page at. Links in the pages start with it. |
+`BankFeedsOptions` has no member, so an app passes `{}`. The package has no
+path option: the app's `index.ts` decides every path.
 
 ## Hooks
 
@@ -429,8 +457,9 @@ transactions, and importing the same file twice adds no rows.
 The package has no `<html>` page and no router. Each page is a folder under
 `src/pages` with two files. `index.ts` exports the page's data type and a
 default `load(req, res)` function, which returns that data. `template.ehtml`
-exports one template that takes the data in its `data` attribute and draws
-the content of the page. The app routes each page in its own `index.ts` and
+exports the page's links type and one template, which takes the data in its
+`data` attribute and the links in its `links` attribute and draws the
+content of the page. The app routes each page in its own `index.ts` and
 draws the template inside its own layout.
 
 | Page folder | Tag | Data type | Path an app routes it at | `load` checks |
@@ -440,10 +469,20 @@ draws the template inside its own layout.
 | `reconcile` | `<Reconcile>` | `ReconcileData` | `/bank/reconcile` | `authorize(BankFeedsAction.Read)` |
 | `statement` | `<Statement>` | `StatementData` | `/bank/reconcile/:statementId` | `authorize(BankFeedsAction.Read)`, and that a statement has the id in `req.params.statementId` |
 
-The links in the pages are `path`, `path` + `/accounts/:id`, `path` +
-`/reconcile` and `path` + `/reconcile/:statementId`, so the app routes the
-four pages at those paths. Every data type has a `title` and the `path`
-option. The `accounts` and `reconcile` pages draw `title` as their `<h1>`, so
+The paths in the table are examples. The app chooses each path, with the
+route parameter named as the table names it (`:id`, `:statementId`). Each
+template has a required `links` attribute with the paths of the pages it
+links to, and no link is built anywhere else in the package:
+
+| Tag | Links type | Members |
+|---|---|---|
+| `<Accounts>` | `AccountsLinks` | `account: (id: string) => string`, `reconcile: string` |
+| `<Account>` | `AccountLinks` | `accounts: string`, `reconcile: string` |
+| `<Reconcile>` | `ReconcileLinks` | `accounts: string`, `statement: (id: string) => string` |
+| `<Statement>` | `StatementLinks` | `reconcile: string`, `account: (id: string) => string` |
+
+Every data type has a `title`. The `accounts` and `reconcile` pages draw
+`title` as their `<h1>`, so
 an app that names a page in its menu sets `title` to that name before it
 passes the data to the template. The `account` page's `<h1>` is the account's
 name and the `statement` page's `<h1>` is the statement's period.
@@ -468,4 +507,7 @@ has the two files of an app page.
 The pages are built from these templates, which an app can import on their
 own from `@elements/bank-feeds/templates/<name>`: `account-list`,
 `transaction-list`, `csv-drop` (the drop area for CSV files),
-`duplicate-list`, `statement-list` and `reconcile-summary`.
+`duplicate-list`, `statement-list` and `reconcile-summary`. `account-list`
+takes a required `account` attribute and `statement-list` a required
+`statement` attribute, each a function `(id: string) => string` that returns
+the link to the page of the row with the id.

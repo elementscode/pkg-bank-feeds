@@ -3,13 +3,13 @@ import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../mode
 
 /**
  * The bank accounts as a table: each account, its kind, its balance, the
- * number of its transactions and the day of its last import. `path` is
- * the path the app routes the accounts page at, and each account links to
- * its page under it.
+ * number of its transactions and the day of its last import. `account`
+ * returns the link to the page of the account with an id, and each
+ * account's name is that link.
  */
 <AccountList (
   accounts: AccountSummary[],
-  path: string = "/bank",
+  account: (id: string) => string,
 )>
   <Table label="Bank accounts" class="bank-feeds-account-list">
     <table>
@@ -26,7 +26,7 @@ import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../mode
       <tbody>
         <tr e:for={each of accounts}>
           <TableCell>
-            <a class="link-action" href={`${path}/accounts/${each.account.id}`}>
+            <a class="link-action" href={account(each.account.id)}>
               {each.account.name}
             </a>
           </TableCell>

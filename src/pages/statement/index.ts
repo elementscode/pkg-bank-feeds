@@ -1,15 +1,21 @@
 import { Request, Response } from "@elements/app";
-import { authorize, bankFeedsOptions, userName } from "../../configure";
+import { authorize, userName } from "../../configure";
 import { BankFeedsAction, BankTransaction, Reconciliation } from "../../models";
 import { pageTransactions, reconcile } from "../../services";
+
+/** The links of one statement's page, which the app passes to its template. */
+export interface StatementLinks {
+  /** The reconcile page, which lists the statements. */
+  reconcile: string;
+
+  /** The page of the account with the id. */
+  account: (id: string) => string;
+}
 
 /** What one statement's page draws. */
 export interface StatementData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** Where the app routes the bank pages. Links in the page start with it. */
-  path: string;
   reconciliation: Reconciliation;
 
   /**
@@ -46,7 +52,6 @@ export function statementData(statementId: string, page: number = 1): StatementD
 
   return {
     title: "Reconcile a statement",
-    path: bankFeedsOptions().path,
     reconciliation,
     reconciledByName: userId !== null ? userName(userId) : "",
     transactions: paged.transactions,

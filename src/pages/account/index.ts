@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { authorize, bankFeedsOptions, ledgerAccountOptions } from "../../configure";
+import { authorize, ledgerAccountOptions } from "../../configure";
 import {
   AccountSummary,
   BankFeedsAction,
@@ -10,13 +10,19 @@ import {
 } from "../../models";
 import { accountSummary, listPossibleDuplicates, pageTransactions } from "../../services";
 
+/** The links of one account's page, which the app passes to its template. */
+export interface AccountLinks {
+  /** The accounts page. */
+  accounts: string;
+
+  /** The reconcile page. */
+  reconcile: string;
+}
+
 /** What one account's page draws. */
 export interface AccountData {
   /** The page's title, for the app's <title>: the account's name. */
   title: string;
-
-  /** Where the app routes the bank pages. Links in the page start with it. */
-  path: string;
   summary: AccountSummary;
 
   /** The search that was asked for: transactions whose description contains it. "" for every transaction. */
@@ -64,7 +70,6 @@ export function accountData(
 
   return {
     title: summary.account.name,
-    path: bankFeedsOptions().path,
     summary,
     text,
     ...pageTransactions(accountId, text, page),

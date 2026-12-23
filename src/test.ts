@@ -90,6 +90,30 @@ function request(params: Record<string, string>): Request {
 /* No page's load writes to the response. */
 const response = {} as Response;
 
+/* The links a test passes to each page, as an app's wrapper template does.
+   No route of any app starts with "/t-", so a link that starts with it came
+   from here. */
+const ACCOUNTS_LINKS = { account: (id: string) => `/t-account/${id}`, reconcile: "/t-reconcile" };
+const ACCOUNT_LINKS = { accounts: "/t-accounts", reconcile: "/t-reconcile" };
+const RECONCILE_LINKS = { accounts: "/t-accounts", statement: (id: string) => `/t-statement/${id}` };
+const STATEMENT_LINKS = { reconcile: "/t-reconcile", account: (id: string) => `/t-account/${id}` };
+
+/* Every address a page's HTML links or posts to: the value of each href and
+   each action attribute. */
+function targets(html: string): string[] {
+  return [...html.matchAll(/\s(?:href|action)=(['"])(.*?)\1/g)].map((each) => each[2]);
+}
+
+/* Checks that every address in the HTML came from the page's links, or is a
+   query or a fragment of the page the browser is on. */
+function onlyGivenLinks(html: string): void {
+  const others = targets(html).filter((each) => {
+    return !each.startsWith("/t-") && !each.startsWith("?") && !each.startsWith("#");
+  });
+
+  equal(others, []);
+}
+
 /* The message of the error the hook of refuse() throws. */
 const REFUSED = "refused by the test's authorize hook";
 
@@ -827,7 +851,7 @@ test("bank feeds", () => {
     equal(data.ledgerAccounts!.map((each) => each.label), ["1010 Operating cash", "2010 Company card"]);
     equal(data.summary.account.ledgerAccountId, null);
 
-    const html = new Account({ data }).toHtml();
+    const html = new Account({ data, links: ACCOUNT_LINKS }).toHtml();
 
     equal(html.includes("1010 Operating cash"), true);
     equal(html.includes(`value='${LEDGER_CARD}'`), true);
@@ -867,7 +891,7 @@ test("bank feeds", () => {
     const plain = loadAccount(request({ id: account.id }), response);
 
     equal(plain.ledgerAccounts, null);
-    equal(new Account({ data: plain }).toHtml().includes(`value='${LEDGER_CASH}'`), true);
+    equal(new Account({ data: plain, links: ACCOUNT_LINKS }).toHtml().includes(`value='${LEDGER_CASH}'`), true);
   });
 
   test("the rpc functions record the current user's id, and the statement page shows the name the app gives it", () => {
@@ -890,7 +914,7 @@ test("bank feeds", () => {
 
     equal(data.reconciliation.statement.reconciledByUserId, ADA);
     equal(data.reconciledByName, "Ada Okafor");
-    equal(new Statement({ data }).toHtml().includes("Ada Okafor"), true);
+    equal(new Statement({ data, links: STATEMENT_LINKS }).toHtml().includes("Ada Okafor"), true);
 
     /* With no userName hook the page names nobody. */
     configure({}, { authorize: () => true });
@@ -1000,8 +1024,8 @@ test("bank feeds", () => {
     equal(data.summary.balanceCents, 93975);
   });
 
-  test("the pages render with links under the mount path", () => {
-    configure({ path: "/money" }, { authorize: () => true });
+  test("every link a page renders comes from its links, or is a query on the same page", () => {
+    configure({}, { authorize: () => true });
 
     const account = checking();
 
@@ -1014,32 +1038,50 @@ test("bank feeds", () => {
       endingBalanceCents: 93975,
     });
 
-    const accounts = new Accounts({ data: loadAccounts(request({}), response) }).toHtml();
+    const accounts = new Accounts({
+      data: loadAccounts(request({}), response),
+      links: ACCOUNTS_LINKS,
+    }).toHtml();
 
-    equal(accounts.includes(`href='/money/accounts/${account.id}'`), true);
+    equal(targets(accounts).includes(`/t-account/${account.id}`), true);
+    equal(targets(accounts).includes("/t-reconcile"), true);
     equal(accounts.includes("$939.75"), true);
+    onlyGivenLinks(accounts);
 
-    const one = new Account({ data: loadAccount(request({ id: account.id }), response) }).toHtml();
+    const one = new Account({
+      data: loadAccount(request({ id: account.id }), response),
+      links: ACCOUNT_LINKS,
+    }).toHtml();
 
     equal(one.includes("CUSTOMER DEPOSIT, INVOICE 7"), true);
     equal(one.includes("($250.25)"), true);
+    equal(targets(one).includes("/t-accounts"), true);
+    equal(targets(one).includes("/t-reconcile"), true);
+    equal(targets(one).includes("#transactions"), true);
+    onlyGivenLinks(one);
 
-    const page = new Statement({ data: loadStatement(request({ statementId: statement.id }), response) }).toHtml();
+    const page = new Statement({
+      data: loadStatement(request({ statementId: statement.id }), response),
+      links: STATEMENT_LINKS,
+    }).toHtml();
 
     equal(page.includes("Mark reconciled"), true);
-    equal(page.includes("href='/money/reconcile'"), true);
-    equal(page.includes(`/money/reconcile/${statement.id}?page=1#transactions`), false);
+    equal(targets(page).includes("/t-reconcile"), true);
+    equal(targets(page).includes(`/t-account/${account.id}`), true);
     equal(page.includes("Showing 1 to 4 of 4"), true);
+    onlyGivenLinks(page);
 
     /* A reconciled statement has no button to mark it. */
-    const done = new Statement({ data: markStatementReconciled(statement.id) }).toHtml();
+    const done = new Statement({ data: markStatementReconciled(statement.id), links: STATEMENT_LINKS }).toHtml();
 
     equal(done.includes("Mark reconciled"), false);
     equal(done.includes("Reconciled"), true);
 
-    const list = new Reconcile({ data: loadReconcile(request({}), response) }).toHtml();
+    const list = new Reconcile({ data: loadReconcile(request({}), response), links: RECONCILE_LINKS }).toHtml();
 
-    equal(list.includes(`href='/money/reconcile/${statement.id}'`), true);
+    equal(targets(list).includes(`/t-statement/${statement.id}`), true);
+    equal(targets(list).includes("/t-accounts"), true);
     equal(list.includes("No statement yet"), false);
+    onlyGivenLinks(list);
   });
 });

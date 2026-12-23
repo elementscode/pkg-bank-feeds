@@ -2,12 +2,12 @@ import { ForbiddenError } from "@elements/app";
 import { BankAccount, BankFeedsAction, BankTransaction, LedgerAccountOption } from "./models";
 
 /**
- * Plain values from the app's config.jsoc, passed as `config.bankFeeds`.
+ * Plain values from the app's config.jsoc. The package has no option, so an
+ * app passes `{}` and has no `bankFeeds` section in its config.jsoc. The
+ * app's index.ts decides every path, and each page takes its links from the
+ * app in its `links` attribute.
  */
-export interface BankFeedsOptions {
-  /** The path the app routes the accounts page at. Links in the pages start with it. */
-  path?: string;
-}
+export interface BankFeedsOptions {}
 
 /**
  * Functions the app passes to the bank feeds. A name starting with `on` is
@@ -71,28 +71,16 @@ export interface BankFeedsHooks {
   authorize?: (action: BankFeedsAction) => boolean | Promise<boolean>;
 }
 
-const DEFAULTS: Required<BankFeedsOptions> = {
-  path: "/bank",
-};
-
-let options: Required<BankFeedsOptions> = DEFAULTS;
-
 let hooks: BankFeedsHooks = {};
 
 /**
- * Sets the options and hooks. Call it in the app's setup/packages.ts, which the web
+ * Sets the hooks. Call it in the app's setup/packages.ts, which the web
  * server, the job worker and tests all run.
  *
  * @server
  */
 export function configure(opts?: BankFeedsOptions, fns?: BankFeedsHooks): void {
-  options = { ...DEFAULTS, ...opts };
   hooks = { ...fns };
-}
-
-/** @server */
-export function bankFeedsOptions(): Required<BankFeedsOptions> {
-  return options;
 }
 
 /**

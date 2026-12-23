@@ -9,7 +9,7 @@ import { PageHeader } from "@elements/ui/page-header";
 import { TableFrame } from "@elements/ui/table-frame";
 import { BankAccount, StatementForm } from "../../models";
 import { saveStatement } from "../../rpc";
-import type { ReconcileData } from "./index";
+import type { ReconcileData, ReconcileLinks } from "./index";
 import { StatementList } from "../../templates/statement-list";
 
 interface ReconcileState {
@@ -64,10 +64,12 @@ function onSave(state: ReconcileState) {
  * The whole reconcile page: the form that adds a statement's period and
  * ending balance, and one page of the statements with their status. The
  * form is over the list, so an added statement moves neither the form nor
- * its button. `data` is what the page's `load` returns.
+ * its button. `data` is what the page's `load` returns. `links` is where
+ * the app routes the pages this page links to.
  */
 <Reconcile (
   data: ReconcileData,
+  links: ReconcileLinks,
   private state: ReconcileState = {
     data,
     form: emptyForm(data.accounts),
@@ -77,7 +79,7 @@ function onSave(state: ReconcileState) {
 )>
   <div class="stack is-xl bank-feeds-reconcile">
     <PageHeader label="Bank" title={data.title}>
-      <ButtonLink slot="actions" href={data.path}>All accounts</ButtonLink>
+      <ButtonLink slot="actions" href={links.accounts}>All accounts</ButtonLink>
     </PageHeader>
 
     <form data-bank-feeds-form onsubmit={() => onSave(state)}>
@@ -113,11 +115,11 @@ function onSave(state: ReconcileState) {
       total={state.data.total}
       page={state.data.page}
       pageSize={state.data.pageSize}
-      href={(page: number) => `${data.path}/reconcile?page=${page}#${LIST_ID}`}
+      href={(page: number) => `?page=${page}#${LIST_ID}`}
       emptyTitle="No statement yet"
       emptyDescription="Add the period and ending balance printed on a bank statement."
     >
-      <StatementList statements={state.data.statements} path={data.path} />
+      <StatementList statements={state.data.statements} statement={links.statement} />
     </TableFrame>
   </div>
 </Reconcile>

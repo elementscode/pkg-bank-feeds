@@ -4,12 +4,12 @@ import { StatementSummary, formatDay, formatMoney } from "../../models";
 
 /**
  * The bank statements as a table: the account, the period, the ending
- * balance and whether it is reconciled. Each period links to its reconcile
- * page under `path`.
+ * balance and whether it is reconciled. `statement` returns the link to the
+ * page of the statement with an id, and each period is that link.
  */
 <StatementList (
   statements: StatementSummary[],
-  path: string = "/bank",
+  statement: (id: string) => string,
 )>
   <Table label="Statements" class="bank-feeds-statement-list">
     <table>
@@ -24,7 +24,7 @@ import { StatementSummary, formatDay, formatMoney } from "../../models";
       <tbody>
         <tr e:for={each of statements}>
           <TableCell>
-            <a class="link-action" href={`${path}/reconcile/${each.statement.id}`}>
+            <a class="link-action" href={statement(each.statement.id)}>
               {each.statement.periodStartsOn} to {each.statement.periodEndsOn}
             </a>
           </TableCell>

@@ -21,7 +21,7 @@ import {
   toDollars,
 } from "../../models";
 import { decideDuplicate, saveAccountSettings } from "../../rpc";
-import type { AccountData } from "./index";
+import type { AccountData, AccountLinks } from "./index";
 import { CsvDrop } from "../../templates/csv-drop";
 import { DuplicateList } from "../../templates/duplicate-list";
 import { TransactionList } from "../../templates/transaction-list";
@@ -62,13 +62,9 @@ function ledgerOptions(accounts: LedgerAccountOption[]): { value: string; label:
   return [{ value: "", label: "" }, ...accounts.map((each) => ({ value: each.id, label: each.label }))];
 }
 
-/* The address of this account's page, where the search form and the page links go. */
-function accountUrl(data: AccountData): string {
-  return `${data.path}/accounts/${data.summary.account.id}`;
-}
-
-/* The address of one page of the transactions, with the search that is
-   showing. It ends at the transactions, so the browser opens the page there. */
+/* The link to one page of the transactions, with the search that is
+   showing. It is a query on the page the browser is on, and it ends at the
+   transactions, so the browser opens the page there. */
 function pageUrl(data: AccountData, page: number): string {
   const query = new URLSearchParams();
 
@@ -78,7 +74,7 @@ function pageUrl(data: AccountData, page: number): string {
 
   query.set("page", String(page));
 
-  return `${accountUrl(data)}?${query.toString()}#transactions`;
+  return `?${query.toString()}#transactions`;
 }
 
 function count(total: number): string {
@@ -150,10 +146,12 @@ function onSaveSettings(state: AccountState) {
  * The whole page of one bank account: its balance, the drop area for CSV
  * files with what the last drop did, the possible duplicates to decide, the
  * opening balance form and the transactions. `data` is what the page's
- * `load` returns.
+ * `load` returns. `links` is where the app routes the pages this page
+ * links to.
  */
 <Account (
   data: AccountData,
+  links: AccountLinks,
   private state: AccountState = {
     data,
     form: settingsOf(data.summary),
@@ -169,10 +167,10 @@ function onSaveSettings(state: AccountState) {
     <PageHeader
       label={`${accountLabel(state.data.summary.account)} ${state.data.summary.account.kind}`}
       title={state.data.summary.account.name}
-      backHref={data.path}
+      backHref={links.accounts}
       backText="Bank accounts"
     >
-      <ButtonLink slot="actions" href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
+      <ButtonLink slot="actions" href={links.reconcile}>Reconcile</ButtonLink>
     </PageHeader>
 
     <Card>
@@ -254,7 +252,7 @@ function onSaveSettings(state: AccountState) {
     >
       <ToolbarForm
         slot="toolbar"
-        action={`${accountUrl(state.data)}#transactions`}
+        action="#transactions"
         label="Search the transactions"
         summary={count(state.data.total)}
       >

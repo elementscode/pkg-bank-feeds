@@ -5,7 +5,7 @@ import { PageHeader } from "@elements/ui/page-header";
 import { TableFrame } from "@elements/ui/table-frame";
 import { Reconciliation, formatDay } from "../../models";
 import { markStatementReconciled } from "../../rpc";
-import type { StatementData } from "./index";
+import type { StatementData, StatementLinks } from "./index";
 import { ReconcileSummary } from "../../templates/reconcile-summary";
 import { TransactionList } from "../../templates/transaction-list";
 
@@ -42,20 +42,23 @@ function onMark(state: StatementState) {
   state.busy = false;
 }
 
-/* The address of one page of the transactions in the period. It ends at
-   the transactions, so the browser opens the page there. */
-function pageUrl(data: StatementData, page: number): string {
-  return `${data.path}/reconcile/${data.reconciliation.statement.id}?page=${page}#transactions`;
+/* The link to one page of the transactions in the period. It is a query on
+   the page the browser is on, and it ends at the transactions, so the
+   browser opens the page there. */
+function pageUrl(page: number): string {
+  return `?page=${page}#transactions`;
 }
 
 /**
  * The whole page of one statement: the statement's ending balance, the
  * bank-feed balance and the ledger balance with each difference, the button
  * that marks it reconciled, and the transactions in the period. `data` is
- * what the page's `load` returns.
+ * what the page's `load` returns. `links` is where the app routes the pages
+ * this page links to.
  */
 <Statement (
   data: StatementData,
+  links: StatementLinks,
   private state: StatementState = {
     reconciliation: data.reconciliation,
     reconciledByName: data.reconciledByName,
@@ -67,12 +70,12 @@ function pageUrl(data: StatementData, page: number): string {
     <PageHeader
       label={`Reconcile ${state.reconciliation.account.name}`}
       title={`${state.reconciliation.statement.periodStartsOn} to ${state.reconciliation.statement.periodEndsOn}`}
-      backHref={`${data.path}/reconcile`}
+      backHref={links.reconcile}
       backText="Statements"
     >
       <Badge slot="badge" e:if={state.reconciliation.statement.reconciledAt} variant="success">Reconciled</Badge>
       <Badge slot="badge" e:else variant="neutral">Open</Badge>
-      <ButtonLink slot="actions" href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
+      <ButtonLink slot="actions" href={links.account(state.reconciliation.account.id)}>Account</ButtonLink>
       <Button
         slot="actions"
         e:if={!data.reconciliation.statement.reconciledAt}
@@ -103,7 +106,7 @@ function pageUrl(data: StatementData, page: number): string {
       total={data.total}
       page={data.page}
       pageSize={data.pageSize}
-      href={(page: number) => pageUrl(data, page)}
+      href={pageUrl}
       emptyTitle="No transactions in the period"
     >
       <TransactionList
