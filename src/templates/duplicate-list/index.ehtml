@@ -2,17 +2,26 @@ import { Button } from "@elements/ui/button";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { PossibleDuplicate, formatMoney } from "../../models";
 
+/* The look of a row's button: the one that was pressed is filled. */
+function chosen(decided: Record<string, boolean>, id: string, same: boolean): "primary" | "outline" {
+  return decided[id] === same ? "primary" : "outline";
+}
+
 /**
  * Rows held because each matched a stored transaction from another source
  * on account, date and amount. A person says whether the two are the same
  * transaction. `onDecide` is called with the row's id and true for the
  * same transaction, or false for a different one. `currency` is the
- * account's currency code, which the amounts are written in.
+ * account's currency code, which the amounts are written in. `decided`
+ * holds the rows already decided, by id, with true for the same
+ * transaction: such a row stays listed with its buttons disabled, so
+ * deciding a row moves no other row.
  */
 <DuplicateList (
   duplicates: PossibleDuplicate[],
   currency: string = "USD",
   onDecide: (id: string, same: boolean) => void | Promise<void> = () => {},
+  decided: Record<string, boolean> = {},
 )>
   <Table label="Possible duplicates" class="bank-feeds-duplicate-list">
     <table>
@@ -26,15 +35,27 @@ import { PossibleDuplicate, formatMoney } from "../../models";
         </tr>
       </thead>
       <tbody>
-        <tr e:for={each of duplicates}>
+        <tr e:for={each of duplicates} data-bank-feeds-duplicate={each.id}>
           <TableCell class="text-ink-soft tabular">{each.postedOn}</TableCell>
           <TableCell align="end">{formatMoney(each.amountCents, currency)}</TableCell>
           <TableCell wrap>{each.description} <span class="text-ink-soft">({each.vendor ?? "csv"})</span></TableCell>
           <TableCell wrap>{each.matchedDescription} <span class="text-ink-soft">({each.matchedVendor ?? "csv"})</span></TableCell>
           <TableCell>
             <div class="cluster is-xs">
-              <Button size="sm" onclick={() => onDecide(each.id, true)}>Same transaction</Button>
-              <Button size="sm" onclick={() => onDecide(each.id, false)}>Different, add it</Button>
+              <Button
+                size="sm"
+                variant={chosen(decided, each.id, true)}
+                disabled={each.id in decided}
+                focusableWhenDisabled
+                onclick={() => onDecide(each.id, true)}
+              >Same transaction</Button>
+              <Button
+                size="sm"
+                variant={chosen(decided, each.id, false)}
+                disabled={each.id in decided}
+                focusableWhenDisabled
+                onclick={() => onDecide(each.id, false)}
+              >Different, add it</Button>
             </div>
           </TableCell>
         </tr>

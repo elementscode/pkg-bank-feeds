@@ -1,4 +1,5 @@
-import { Alert } from "@elements/ui/alert";
+import "../../style.css";
+import { flush } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Card, CardContent } from "@elements/ui/card";
 import { DetailItem, DetailList } from "@elements/ui/detail-list";
@@ -13,6 +14,7 @@ import {
   AccountSettingsForm,
   AccountSummary,
   LedgerAccountOption,
+  PossibleDuplicate,
   accountLabel,
   formatDay,
   formatMoney,
@@ -27,7 +29,24 @@ import { TransactionList } from "../../templates/transaction-list";
 interface AccountState {
   data: AccountData;
   form: AccountSettingsForm;
+
+  /** Why the opening balance was not saved. */
   error: string;
+
+  /** Why a possible duplicate was not decided. */
+  decideError: string;
+
+  /** The possible duplicates listed, with the ones decided on this page. */
+  duplicates: PossibleDuplicate[];
+
+  /** The rows decided on this page: true for the same transaction. */
+  decided: Record<string, boolean>;
+
+  /** True while a write is running. A second press then does nothing. */
+  busy: boolean;
+
+  /** True while the opening balance is being saved. */
+  saving: boolean;
 }
 
 function settingsOf(summary: AccountSummary): AccountSettingsForm {
@@ -66,27 +85,65 @@ function count(total: number): string {
   return total === 1 ? "1 transaction" : `${total.toLocaleString("en-US")} transactions`;
 }
 
+/* Decides one possible duplicate. Its row stays where it is with both
+   buttons disabled, so the row under it does not come under the pointer and
+   a second press decides nothing. The keyboard stays on the pressed button.
+   The row leaves the list the next time the page loads. */
 function onDecide(state: AccountState, id: string, same: boolean) {
-  state.error = "";
+  if (state.busy || id in state.decided) {
+    return;
+  }
+
+  state.busy = true;
+  state.decideError = "";
 
   try {
     state.data = decideDuplicate(state.data.summary.account.id, id, same);
+    state.decided[id] = same;
   }
   catch (err) {
-    state.error = (err as Error).message;
+    state.decideError = (err as Error).message;
   }
+
+  state.busy = false;
 }
 
+/* The page's new data after a drop of files. The rows decided on this page
+   stay listed, over the possible duplicates the drop found. */
+function onImported(state: AccountState, fresh: AccountData) {
+  const kept = state.duplicates.filter((each) => each.id in state.decided);
+
+  state.duplicates = [...kept, ...fresh.duplicates.filter((each) => !(each.id in state.decided))];
+  state.data = fresh;
+}
+
+/* Saves the opening balance. The keyboard stays on the Save button. */
 function onSaveSettings(state: AccountState) {
+  if (state.busy) {
+    return;
+  }
+
+  state.busy = true;
+  state.saving = true;
   state.error = "";
 
   try {
     state.data = saveAccountSettings(state.data.summary.account.id, state.form);
     state.form = settingsOf(state.data.summary);
+    state.busy = false;
+    state.saving = false;
+
+    flush();
+    document.querySelector<HTMLElement>(".bank-feeds-account [data-bank-feeds-form] button[type=submit]")?.focus({ preventScroll: true });
+
+    return;
   }
   catch (err) {
     state.error = (err as Error).message;
   }
+
+  state.busy = false;
+  state.saving = false;
 }
 
 /**
@@ -101,6 +158,11 @@ function onSaveSettings(state: AccountState) {
     data,
     form: settingsOf(data.summary),
     error: "",
+    decideError: "",
+    duplicates: data.duplicates,
+    decided: {},
+    busy: false,
+    saving: false,
   },
 )>
   <div class="stack is-xl bank-feeds-account">
@@ -112,8 +174,6 @@ function onSaveSettings(state: AccountState) {
     >
       <ButtonLink slot="actions" href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
     </PageHeader>
-
-    <Alert e:if={state.error !== ""} variant="danger" title="That did not work" description={state.error} />
 
     <Card>
       <CardContent>
@@ -138,26 +198,29 @@ function onSaveSettings(state: AccountState) {
       <CsvDrop
         accountId={state.data.summary.account.id}
         results={state.data.results}
-        onImported={(fresh) => state.data = fresh}
+        onImported={(fresh) => onImported(state, fresh)}
       />
     </section>
 
     <TableFrame
-      e:if={state.data.duplicates.length > 0}
+      e:if={state.duplicates.length > 0}
       title="Possible duplicates"
       description="Each row below has the same date and amount as a transaction from another source. It is not added until you decide."
     >
       <DuplicateList
-        duplicates={state.data.duplicates}
+        duplicates={state.duplicates}
+        decided={state.decided}
         currency={state.data.summary.account.currency}
         onDecide={(id, same) => onDecide(state, id, same)}
       />
+
+      <p slot="footer" class="bank-feeds-error is-foot" role="alert">{state.decideError}</p>
     </TableFrame>
 
-    <form onsubmit={() => onSaveSettings(state)}>
+    <form data-bank-feeds-form onsubmit={() => onSaveSettings(state)}>
       <FormSection title="Opening balance">
         <FormRow>
-          <Field label="Opening balance" description="A balance owed on a card is negative.">
+          <Field label="Opening balance" description="A balance owed on a card is negative." error={state.error}>
             <Input value={state.form.openingBalance} inputmode="decimal" />
           </Field>
           <Field label="At the start of" description="Transactions from this day on are counted.">
@@ -174,7 +237,7 @@ function onSaveSettings(state: AccountState) {
         </Field>
       </FormSection>
       <FormFooter>
-        <Button type="submit">Save</Button>
+        <Button type="submit" loading={state.saving}>Save</Button>
       </FormFooter>
     </form>
 

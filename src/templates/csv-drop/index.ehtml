@@ -1,5 +1,5 @@
+import "../../style.css";
 import { File } from "@elements/app";
-import { Alert } from "@elements/ui/alert";
 import { FileUpload } from "@elements/ui/file-upload";
 import type { AccountData, CsvFileResult } from "../../models";
 import { importCsvFiles } from "../../rpc";
@@ -54,18 +54,20 @@ function onAccept(
       onFileAccept={(details) => onAccept(accountId, details.files, drop, onImported)}
     />
 
-    <Alert e:if={drop.error !== ""} variant="danger" title="The import failed" description={drop.error} />
+    <div class="bank-feeds-outcome is-csv">
+      <p class="bank-feeds-error" role="alert">{drop.error}</p>
 
-    <ul e:if={results.length > 0} class="stack is-xs bank-feeds-csv-results">
-      <li e:for={each of results}>
-        <strong>{each.name}</strong>
-        <span e:if={each.result}>
-          : {each.result!.added} added, {each.result!.skipped} skipped as already imported,
-          {each.result!.duplicates} possible duplicates<span e:if={each.result!.pending > 0}>,
-          {each.result!.pending} pending and not imported</span>
-        </span>
-        <span e:else>: refused. {each.error}</span>
-      </li>
-    </ul>
+      <ul class="stack is-xs bank-feeds-csv-results" data-hidden={drop.error !== "" ? "" : undefined}>
+        <li e:for={each of results}>
+          <strong>{each.name}</strong>
+          <span e:if={each.result}>
+            : {each.result!.added} added, {each.result!.skipped} skipped as already imported,
+            {each.result!.duplicates} possible duplicates<span e:if={each.result!.pending > 0}>,
+            {each.result!.pending} pending and not imported</span>
+          </span>
+          <span e:else>: refused. {each.error}</span>
+        </li>
+      </ul>
+    </div>
   </div>
 </CsvDrop>

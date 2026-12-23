@@ -1,4 +1,4 @@
-import { Alert } from "@elements/ui/alert";
+import "../../style.css";
 import { Badge } from "@elements/ui/badge";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { PageHeader } from "@elements/ui/page-header";
@@ -13,9 +13,20 @@ interface StatementState {
   reconciliation: Reconciliation;
   reconciledByName: string;
   error: string;
+
+  /** True while the statement is being marked. A second press then does nothing. */
+  busy: boolean;
 }
 
+/* Marks the statement reconciled. The button stays where it is, disabled,
+   and keeps the keyboard, so a second press acts on nothing and no other
+   control comes under the pointer. */
 function onMark(state: StatementState) {
+  if (state.busy || state.reconciliation.statement.reconciledAt) {
+    return;
+  }
+
+  state.busy = true;
   state.error = "";
 
   try {
@@ -27,6 +38,8 @@ function onMark(state: StatementState) {
   catch (err) {
     state.error = (err as Error).message;
   }
+
+  state.busy = false;
 }
 
 /* The address of one page of the transactions in the period. It ends at
@@ -47,6 +60,7 @@ function pageUrl(data: StatementData, page: number): string {
     reconciliation: data.reconciliation,
     reconciledByName: data.reconciledByName,
     error: "",
+    busy: false,
   },
 )>
   <div class="stack is-xl bank-feeds-statement">
@@ -61,22 +75,27 @@ function pageUrl(data: StatementData, page: number): string {
       <ButtonLink slot="actions" href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
       <Button
         slot="actions"
-        e:if={!state.reconciliation.statement.reconciledAt}
+        e:if={!data.reconciliation.statement.reconciledAt}
         variant="primary"
+        loading={state.busy}
+        disabled={!!state.reconciliation.statement.reconciledAt}
+        focusableWhenDisabled
         onclick={() => onMark(state)}
       >Mark reconciled</Button>
     </PageHeader>
-
-    <Alert e:if={state.error !== ""} variant="danger" title="Not reconciled" description={state.error} />
 
     <TableFrame>
       <ReconcileSummary reconciliation={state.reconciliation} />
     </TableFrame>
 
-    <p e:if={state.reconciliation.statement.reconciledAt}>
-      Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
-      <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
-    </p>
+    <div class="bank-feeds-outcome">
+      <p class="bank-feeds-error" role="alert">{state.error}</p>
+
+      <p e:if={state.reconciliation.statement.reconciledAt}>
+        Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
+        <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
+      </p>
+    </div>
 
     <TableFrame
       id="transactions"
