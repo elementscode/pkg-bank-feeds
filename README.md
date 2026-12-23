@@ -7,7 +7,7 @@ ledger. The app passes hooks that post each transaction to its ledger.
 
 ## Integration
 
-Each block below is copied from the `services` reference app, where the
+Each block below is copied from the `services` scaffold, where the
 build type checks it.
 
 ### Install
@@ -94,7 +94,7 @@ app.route("/b/bank/reconcile/:statementId", bankStatement);
 Each route is a wrapper page of the app: a folder with two files. `index.ts`
 calls the package's `load(req, res)`, and `template.ehtml` holds `<html>`,
 the app's layout and the package's template. The account page of the
-`services` app is below. The other three pages differ only in the page's
+`services` scaffold is below. The other three pages differ only in the page's
 name: `accounts` (`Accounts`, `AccountsData`), `reconcile` (`Reconcile`,
 `ReconcileData`) and `statement` (`Statement`, `StatementData`). `shellFor`,
 `Shell`, `SiteLayout`, the favicon and `style.css` are the app's own files.
@@ -139,7 +139,7 @@ import { SiteLayout } from "#app/shared/templates/site-layout";
 ```
 
 The accounts page and the reconcile page write `data.title` as their
-heading. The `services` app names the accounts page in its route:
+heading. The `services` scaffold names the accounts page in its route:
 
 ```ts app/pages/bank/accounts/index.ts
 data: { ...load(req, res), title: "Bank Accounts" },
@@ -150,7 +150,7 @@ data: { ...load(req, res), title: "Bank Accounts" },
 The menu entries go in the list of the app's menu file,
 `app/shared/templates/site-layout/index.ehtml`. The account page and the
 statement page have no entry, because the accounts page and the reconcile
-page link to them. `audience` is a field of the `services` app's menu: the
+page link to them. `audience` is a field of the `services` scaffold's menu: the
 app shows the link to people with the finance role.
 
 ```ts app/shared/templates/site-layout/index.ehtml
@@ -165,7 +165,7 @@ app shows the link to people with the finance role.
 `@elements/accounting-ledger`. The package calls each `on` hook inside the
 database transaction that writes the bank transaction, so the ledger's rows
 commit with the bank transaction. The five functions below are from
-`app/shared/books/bank.ts` of the `services` app. `ledgerAccountIdFor` is a
+`app/shared/books/bank.ts` of the `services` scaffold. `ledgerAccountIdFor` is a
 function of the same file that returns the id of the ledger account a bank
 account posts to, and adds a ledger account when the bank account has none.
 
@@ -239,7 +239,7 @@ page.
 `authorize`, `currentUserId` and `userName` connect the package to
 `@elements/auth`. `currentUserId` and `userName` are in the `configure` call
 above. The package passes `authorize` a `BankFeedsAction` and allows the
-action only when the hook returns `true`. The `services` app keeps one row
+action only when the hook returns `true`. The `services` scaffold keeps one row
 for each action in `app/shared/guard.ts`. `FINANCE` is the app's list of
 role names, `["staff", "finance"]`.
 
