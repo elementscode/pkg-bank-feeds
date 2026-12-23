@@ -8,10 +8,7 @@ import {
   LedgerAccountOption,
   PossibleDuplicate,
 } from "../../models";
-import { accountSummaries, ledgerAccountOptions, listPossibleDuplicates, listTransactions } from "../../services";
-
-/* The most transactions the account page lists, newest first. */
-const ACCOUNT_PAGE_ROWS = 500;
+import { accountSummaries, ledgerAccountOptions, listPossibleDuplicates, pageTransactions } from "../../services";
 
 /** What one account's page draws. */
 export interface AccountData {
@@ -21,7 +18,17 @@ export interface AccountData {
   /** Where the app routes the bank pages. Links in the page start with it. */
   path: string;
   summary: AccountSummary;
+
+  /** The search that was asked for: transactions whose description contains it. "" for every transaction. */
+  text: string;
+
+  /** One page of the transactions that match, newest first. */
   transactions: BankTransaction[];
+
+  /** The count of every transaction that matches. */
+  total: number;
+  page: number;
+  pages: number;
   duplicates: PossibleDuplicate[];
 
   /**
@@ -38,11 +45,17 @@ export interface AccountData {
 /**
  * The data of one account's page. `results` is what the last CSV drop did,
  * and is empty when the page is first opened. The page's rpc functions
- * return it after a write.
+ * return it after a write, with the first page of every transaction. `text`
+ * is the search and `page` is the page of the transactions.
  *
  * @server
  */
-export function accountData(accountId: string, results: CsvFileResult[] = []): AccountData {
+export function accountData(
+  accountId: string,
+  results: CsvFileResult[] = [],
+  text: string = "",
+  page: number = 1,
+): AccountData {
   const summary = accountSummaries().find((each: AccountSummary) => each.account.id === accountId);
 
   if (!summary) {
@@ -53,22 +66,32 @@ export function accountData(accountId: string, results: CsvFileResult[] = []): A
     title: summary.account.name,
     path: bankFeedsOptions().path,
     summary,
-    transactions: listTransactions({ accountId, limit: ACCOUNT_PAGE_ROWS }),
+    text,
+    ...pageTransactions(accountId, text, page),
     duplicates: listPossibleDuplicates(accountId),
     ledgerAccounts: ledgerAccountOptions(),
     results,
   };
 }
 
+/* One value of a query parameter that may be given more than once. */
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
 /**
- * Loads the page of the account whose id is the route's `:id`. It has a
- * route's signature, so it can call redirect(), throw a not-found error, or
- * set a status, cookie or header.
+ * Loads the page of the account whose id is the route's `:id`. The query's
+ * `q` keeps the transactions whose description contains the text, and
+ * `page` is the page of the transactions. It has a route's signature, so it
+ * can call redirect(), throw a not-found error, or set a status, cookie or
+ * header.
  *
  * @server
  */
 export default function load(req: Request, res: Response): AccountData {
   authorize(BankFeedsAction.Read);
 
-  return accountData(req.params.id);
+  const query = req.query ?? {};
+
+  return accountData(req.params.id, [], one(query.q).trim(), Number(one(query.page)) || 1);
 }

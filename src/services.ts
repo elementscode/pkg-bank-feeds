@@ -17,6 +17,7 @@ import {
   Statement,
   StatementSummary,
   TransactionFilter,
+  TransactionPage,
   toDollars,
 } from "./models";
 
@@ -214,6 +215,65 @@ export function listTransactions(filter: TransactionFilter = {}): BankTransactio
     order by postedOn desc, createdAt desc, id desc
     limit ${limit}::int
   `.all();
+}
+
+/** How many transactions a page of an account's transactions holds. */
+export const PAGE_SIZE = 50;
+
+/* Text for a like pattern, with the characters a pattern reads as
+   wildcards written as themselves. */
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+/**
+ * One page of an account's transactions whose description contains the
+ * text, newest first, with the count of every transaction that matches.
+ * Transactions of one day are in the order they were stored, then of their
+ * id, so a transaction is on one page only. With no text, every transaction
+ * of the account matches.
+ *
+ * @server
+ */
+export function pageTransactions(accountId: string, text: string = "", page: number = 1): TransactionPage {
+  const pattern = `%${escapeLike(text.trim())}%`;
+
+  const counted = db.query<{ count: number }>`
+    select count(*)::int as count
+    from bankFeeds.transactions
+    where accountId = ${accountId}::uuid
+      and description ilike ${pattern}
+  `.first();
+
+  const total = counted?.count ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const shown = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+
+  const transactions = db.query<BankTransaction>`
+    select
+      id,
+      accountId,
+      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
+      description,
+      amountCents::float8 as amountCents,
+      pending,
+      vendor,
+      vendorId,
+      fingerprint,
+      raw,
+      reportedAt
+    from bankFeeds.transactions
+    where accountId = ${accountId}::uuid
+      and description ilike ${pattern}
+    order by
+      postedOn desc,
+      createdAt desc,
+      id desc
+    limit ${PAGE_SIZE}
+    offset ${(shown - 1) * PAGE_SIZE}
+  `.all();
+
+  return { transactions, total, page: shown, pages };
 }
 
 function findTransaction(id: string): BankTransaction {

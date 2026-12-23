@@ -13,6 +13,8 @@ export {
   listPossibleDuplicates,
   listStatements,
   listTransactions,
+  PAGE_SIZE,
+  pageTransactions,
   markReconciled,
   reconcile,
   recordTransactions,

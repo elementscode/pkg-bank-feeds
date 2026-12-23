@@ -123,6 +123,19 @@ export interface RecordResult {
   reported: number;
 }
 
+/**
+ * One page of an account's transactions. total is the count of every
+ * transaction that matches the search, page is the page that was read (the
+ * last page when a later one was asked for), and pages is how many pages
+ * there are, never less than 1.
+ */
+export interface TransactionPage {
+  transactions: BankTransaction[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
 export interface TransactionFilter {
   accountId?: string;
 

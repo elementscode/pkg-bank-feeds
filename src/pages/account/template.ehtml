@@ -3,6 +3,7 @@ import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
+import { Pagination } from "@elements/ui/pagination";
 import {
   AccountSettingsForm,
   AccountSummary,
@@ -34,6 +35,29 @@ function settingsOf(summary: AccountSummary): AccountSettingsForm {
 /* The select's options: no ledger account first, then each one the app offers. */
 function ledgerOptions(accounts: LedgerAccountOption[]): { value: string; label: string }[] {
   return [{ value: "", label: "" }, ...accounts.map((each) => ({ value: each.id, label: each.label }))];
+}
+
+/* The address of this account's page, where the search form and the page links go. */
+function accountUrl(data: AccountData): string {
+  return `${data.path}/accounts/${data.summary.account.id}`;
+}
+
+/* The address of one page of the transactions, with the search that is
+   showing. It ends at the transactions, so the browser opens the page there. */
+function pageUrl(data: AccountData, page: number): string {
+  const query = new URLSearchParams();
+
+  if (data.text !== "") {
+    query.set("q", data.text);
+  }
+
+  query.set("page", String(page));
+
+  return `${accountUrl(data)}?${query.toString()}#transactions`;
+}
+
+function count(total: number): string {
+  return total === 1 ? "1 transaction" : `${total.toLocaleString("en-US")} transactions`;
 }
 
 function onDecide(state: AccountState, id: string, same: boolean) {
@@ -123,9 +147,23 @@ function onSaveSettings(state: AccountState) {
       </form>
     </section>
 
-    <section class="stack is-md">
+    <section id="transactions" class="stack is-md">
       <h2>Transactions</h2>
+
+      <form class="bank-feeds-search" method="get" action={`${accountUrl(state.data)}#transactions`}>
+        <Field label="Search" reserveError={false}>
+          <Input name="q" type="search" value={state.data.text} />
+        </Field>
+        <Button type="submit" variant="outline">Filter</Button>
+      </form>
+
       <TransactionList transactions={state.data.transactions} />
+
+      <div class="cluster justify-between">
+        <p>{count(state.data.total)}</p>
+        <Pagination e:if={state.data.pages > 1} page={state.data.page} total={state.data.pages}
+                    href={(page: number) => pageUrl(state.data, page)} />
+      </div>
     </section>
   </div>
 </Account>
