@@ -752,6 +752,26 @@ test("bank feeds", () => {
 
     equal(emptied.summary.account.ledgerAccountId, null);
 
+    /* A hook that reads a database returns a promise, and the page and reconcile wait for it. */
+    configure({}, {
+      authorize: () => {},
+      ledgerAccounts: async () => [{ id: LEDGER_CARD, label: "2010 Company card" }],
+    });
+
+    const awaited = loadAccount(request({ id: account.id }), response);
+
+    equal(awaited.ledgerAccounts!.map((each) => each.label), ["2010 Company card"]);
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStartsOn: "2026-11-01",
+      periodEndsOn: "2026-11-30",
+      endingBalanceCents: 0,
+    });
+
+    saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CARD });
+    equal(reconcile(statement.id).ledgerAccountLabel, "2010 Company card");
+
     /* With no hook the page has no list, and the form shows the id as text. */
     configure({}, { authorize: () => {} });
     saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CASH });

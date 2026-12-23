@@ -47,9 +47,10 @@ export interface BankFeedsHooks {
   /**
    * The app's ledger accounts a bank account can be set to. With it, the
    * account page's settings form shows a select of the labels. Without it,
-   * the form shows the ledger account's id as text.
+   * the form shows the ledger account's id as text. It may return a
+   * promise, as a function that reads the app's database does.
    */
-  ledgerAccounts?: () => LedgerAccountOption[];
+  ledgerAccounts?: () => LedgerAccountOption[] | Promise<LedgerAccountOption[]>;
 
   /**
    * The id of the current user, recorded as `reconciledByUserId` when a

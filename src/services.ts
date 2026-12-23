@@ -912,7 +912,7 @@ export function addStatement(statement: NewStatement): Statement {
 export function ledgerAccountOptions(): LedgerAccountOption[] | null {
   const ledgerAccounts = bankFeedsHooks().ledgerAccounts;
 
-  return ledgerAccounts ? ledgerAccounts() : null;
+  return ledgerAccounts ? settle(ledgerAccounts()) : null;
 }
 
 /*
