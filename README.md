@@ -85,7 +85,7 @@ transaction row too.
 | `ledgerAccounts` | `() => { id: string; label: string }[]`, or a promise of it | By the account page and by reconcile. With it, the account page's settings form shows a select of the labels, and the statement page names the ledger account by its label. Without it, both show the ledger account's id. |
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | When a person marks a statement reconciled or decides a possible duplicate. The id is stored as `reconciledByUserId` or `decidedByUserId`. |
 | `userName` | `(userId: string) => string \| Promise<string>` | By the statement page, with `reconciledByUserId`, to show who reconciled the statement. |
-| `authorize` | `(action: BankFeedsAction) => unknown` | First, by every page's `load` function and every `@rpc` function, with the action that function performs. It throws to refuse. With no `authorize` hook every `load` function and every `@rpc` function throws `ForbiddenError`. |
+| `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | First, by every page's `load` function and every `@rpc` function, with the action that function performs. It returns `true` to allow. A hook that returns `false`, returns nothing or throws refuses. With no `authorize` hook every `load` function and every `@rpc` function throws `ForbiddenError`. |
 
 ## Actions
 
@@ -240,6 +240,8 @@ bankFeeds.configure(config.bankFeeds, {
         requireRole("owner");
         break;
     }
+
+    return true;
   },
   onTransaction: (transaction, account) => importToLedger(transaction, account),
   onTransactionChanged: (transaction, previous, account) => changeInLedger(transaction, previous, account),
@@ -257,5 +259,6 @@ app.route("/bank/reconcile/:statementId", bankStatement);
 
 `requireUser`, `requireRole`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents`,
 `cashAndCardAccounts`, `currentUser` and `findUser` are the app's own functions, and the four `#app/pages/bank` routes
-are the app's files shown under Pages. A hook that takes no argument,
-`authorize: () => requireUser()`, decides every action the same way.
+are the app's files shown under Pages. The hook returns `true` after its role check,
+because any other answer refuses. A hook that takes no argument, calls `requireUser()` and returns `true`
+decides every action the same way.

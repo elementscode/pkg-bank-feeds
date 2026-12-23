@@ -96,6 +96,8 @@ function refuse(action: BankFeedsAction): void {
       if (asked === action) {
         throw new Error(REFUSED);
       }
+
+      return true;
     },
   });
 }
@@ -726,7 +728,7 @@ test("bank feeds", () => {
 
   test("the account page offers the app's ledger accounts, and the settings form sets and empties the ledger account", () => {
     configure({}, {
-      authorize: () => {},
+      authorize: () => true,
       ledgerAccounts: () => [
         { id: LEDGER_CASH, label: "1010 Operating cash" },
         { id: LEDGER_CARD, label: "2010 Company card" },
@@ -754,7 +756,7 @@ test("bank feeds", () => {
 
     /* A hook that reads a database returns a promise, and the page and reconcile wait for it. */
     configure({}, {
-      authorize: () => {},
+      authorize: () => true,
       ledgerAccounts: async () => [{ id: LEDGER_CARD, label: "2010 Company card" }],
     });
 
@@ -773,7 +775,7 @@ test("bank feeds", () => {
     equal(reconcile(statement.id).ledgerAccountLabel, "2010 Company card");
 
     /* With no hook the page has no list, and the form shows the id as text. */
-    configure({}, { authorize: () => {} });
+    configure({}, { authorize: () => true });
     saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CASH });
 
     const plain = loadAccount(request({ id: account.id }), response);
@@ -784,7 +786,7 @@ test("bank feeds", () => {
 
   test("the rpc functions record the current user's id, and the statement page shows the name the app gives it", () => {
     configure({}, {
-      authorize: () => {},
+      authorize: () => true,
       currentUserId: () => ADA,
       userName: (userId) => (userId === ADA ? "Ada Okafor" : ""),
     });
@@ -805,7 +807,7 @@ test("bank feeds", () => {
     equal(new Statement({ data }).toHtml().includes("Ada Okafor"), true);
 
     /* With no userName hook the page names nobody. */
-    configure({}, { authorize: () => {} });
+    configure({}, { authorize: () => true });
     equal(loadStatement(request({ statementId: statement.id }), response).reconciledByName, "");
   });
 
@@ -909,7 +911,7 @@ test("bank feeds", () => {
   });
 
   test("dropped files are imported one by one, and a file that cannot be read is refused with its reason", () => {
-    configure({}, { authorize: () => {} });
+    configure({}, { authorize: () => true });
 
     const account = checking();
     const encoder = new TextEncoder();
@@ -928,7 +930,7 @@ test("bank feeds", () => {
   });
 
   test("the pages render with links under the mount path", () => {
-    configure({ path: "/money" }, { authorize: () => {} });
+    configure({ path: "/money" }, { authorize: () => true });
 
     const account = checking();
 

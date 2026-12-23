@@ -63,12 +63,12 @@ export interface BankFeedsHooks {
   userName?: (userId: string) => string | Promise<string>;
 
   /**
-   * Decides whether the current session may take the action. It throws to
-   * refuse. Every page and every `@rpc` function of the package calls it
+   * Decides whether the current session may take the action. It returns
+   * `true` to allow. Any other answer refuses, and so does a throw. Every page and every `@rpc` function of the package calls it
    * first with the action the function performs. With no `authorize`
    * passed, they refuse.
    */
-  authorize?: (action: BankFeedsAction) => unknown;
+  authorize?: (action: BankFeedsAction) => boolean | Promise<boolean>;
 }
 
 const DEFAULTS: Required<BankFeedsOptions> = {
@@ -101,19 +101,17 @@ export function bankFeedsHooks(): BankFeedsHooks {
 }
 
 /**
- * Throws unless the app's `authorize` hook allows the current session to
- * take the action. The hook's answer is waited for, so a hook that reads
+ * Throws unless the app's `authorize` hook returns `true` for the action.
+ * No hook, `false`, no return value and any other value all refuse. The hook's answer is waited for, so a hook that reads
  * the user's roles from the database refuses before anything is loaded or
  * written.
  *
  * @server
  */
 export function authorize(action: BankFeedsAction): void {
-  if (!hooks.authorize) {
+  if (settle(hooks.authorize?.(action)) !== true) {
     throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
   }
-
-  settle(hooks.authorize(action));
 }
 
 /**

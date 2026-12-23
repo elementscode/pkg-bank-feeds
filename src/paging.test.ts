@@ -88,7 +88,7 @@ test("bank feeds paging", () => {
   });
 
   test("the account page reads the search and the page from the query and links each page", () => {
-    configure({ path: "/money" }, { authorize: () => {} });
+    configure({ path: "/money" }, { authorize: () => true });
 
     const accountId = accountWithTransactions();
     const data = loadAccount(request(accountId, { q: "rent", page: "2" }), response);

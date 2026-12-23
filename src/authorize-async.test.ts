@@ -22,6 +22,9 @@ const RES = {} as Response;
 
 const REFUSED = "refused after a wait";
 
+/* The message of the ForbiddenError the package throws when the hook does not return true. */
+const FORBIDDEN = "@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.";
+
 /** The message of what the call throws, or "" when it throws nothing. */
 async function thrown(call: () => unknown): Promise<string> {
   try {
@@ -87,5 +90,36 @@ test("an async authorize hook", () => {
     equal(accounts.map((each) => each.name), ["Checking"]);
     equal(accounts[0].openingBalanceCents, 0);
     equal(listStatements().length, 0);
+  });
+
+  test("a hook that returns nothing refuses", async () => {
+    // A hook written for the old rule, where only a throw refused, allows nothing.
+    configure({}, { authorize: (() => {}) as unknown as () => boolean });
+
+    equal(await thrown(() => loadAccounts(REQ, RES)), FORBIDDEN);
+  });
+
+  test("an async hook that returns true allows", async () => {
+    configure({}, {
+      authorize: async () => {
+        await Promise.resolve();
+
+        return true;
+      },
+    });
+
+    equal(await thrown(() => loadAccounts(REQ, RES)), "");
+  });
+
+  test("an async hook that returns false refuses", async () => {
+    configure({}, {
+      authorize: async () => {
+        await Promise.resolve();
+
+        return false;
+      },
+    });
+
+    equal(await thrown(() => loadAccounts(REQ, RES)), FORBIDDEN);
   });
 });
