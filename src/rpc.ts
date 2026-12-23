@@ -1,5 +1,5 @@
 import { File, ValidationError } from "@elements/app";
-import { authorize, bankFeedsHooks, settle } from "./configure";
+import { actingUserId, authorize } from "./configure";
 import {
   AccountForm,
   AccountSettingsForm,
@@ -22,13 +22,6 @@ import {
   rejectDuplicate,
   upsertAccount,
 } from "./services";
-
-/* The id the app gives for the current user, or null with no hook. */
-function userId(): string | null {
-  const currentUserId = bankFeedsHooks().currentUserId;
-
-  return currentUserId ? settle(currentUserId()) : null;
-}
 
 /* What a person typed in an optional field, or null when it was left empty. */
 function typed(text: string): string | null {
@@ -75,10 +68,10 @@ export function decideDuplicate(accountId: string, duplicateId: string, same: bo
   authorize(BankFeedsAction.Import);
 
   if (same) {
-    confirmDuplicate(duplicateId, userId());
+    confirmDuplicate(duplicateId, actingUserId());
   }
   else {
-    rejectDuplicate(duplicateId, userId());
+    rejectDuplicate(duplicateId, actingUserId());
   }
 
   return accountData(accountId);
@@ -161,7 +154,7 @@ export function saveStatement(form: StatementForm): ReconcileData {
  */
 export function markStatementReconciled(statementId: string): StatementData {
   authorize(BankFeedsAction.Reconcile);
-  markReconciled(statementId, userId());
+  markReconciled(statementId, actingUserId());
 
   return statementData(statementId);
 }

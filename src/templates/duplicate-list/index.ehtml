@@ -1,4 +1,3 @@
-import "../account-list/style.css";
 import { Button } from "@elements/ui/button";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { PossibleDuplicate, formatMoney } from "../../models";
@@ -7,10 +6,12 @@ import { PossibleDuplicate, formatMoney } from "../../models";
  * Rows held because each matched a stored transaction from another source
  * on account, date and amount. A person says whether the two are the same
  * transaction. `onDecide` is called with the row's id and true for the
- * same transaction, or false for a different one.
+ * same transaction, or false for a different one. `currency` is the
+ * account's currency code, which the amounts are written in.
  */
 <DuplicateList (
   duplicates: PossibleDuplicate[],
+  currency: string = "USD",
   onDecide: (id: string, same: boolean) => void | Promise<void> = () => {},
 )>
   <Table label="Possible duplicates" class="bank-feeds-duplicate-list">
@@ -26,10 +27,10 @@ import { PossibleDuplicate, formatMoney } from "../../models";
       </thead>
       <tbody>
         <tr e:for={each of duplicates}>
-          <TableCell class="bank-feeds-muted">{each.postedOn}</TableCell>
-          <TableCell align="end">{formatMoney(each.amountCents)}</TableCell>
-          <TableCell wrap>{each.description} <span class="bank-feeds-muted">({each.vendor ?? "csv"})</span></TableCell>
-          <TableCell wrap>{each.matchedDescription} <span class="bank-feeds-muted">({each.matchedVendor ?? "csv"})</span></TableCell>
+          <TableCell class="text-ink-soft tabular">{each.postedOn}</TableCell>
+          <TableCell align="end">{formatMoney(each.amountCents, currency)}</TableCell>
+          <TableCell wrap>{each.description} <span class="text-ink-soft">({each.vendor ?? "csv"})</span></TableCell>
+          <TableCell wrap>{each.matchedDescription} <span class="text-ink-soft">({each.matchedVendor ?? "csv"})</span></TableCell>
           <TableCell>
             <div class="cluster is-xs">
               <Button size="sm" onclick={() => onDecide(each.id, true)}>Same transaction</Button>

@@ -47,8 +47,9 @@ export interface BankAccount {
 /**
  * An account to add or change. With an id, that account is changed. With a
  * vendor and vendorId, the account the vendor already linked is changed, or
- * an account with the same mask and kind that no vendor has linked is taken
- * over, so a CSV account and its Plaid link are one account. A field left
+ * an account with the same mask and kind at the same bank that no vendor
+ * has linked is taken over, so a CSV account and its vendor link are one
+ * account. An account stored with no bank matches any bank. A field left
  * out keeps its stored value, and null empties a field that can be empty.
  */
 export interface NewBankAccount {
@@ -69,8 +70,8 @@ export interface NewBankAccount {
  * One transaction on a bank account. postedOn is a calendar day,
  * "2026-12-14". amountCents is signed: negative is money leaving the
  * account, and a purchase on a card account is negative. vendor and
- * vendorId are the vendor the transaction came from, such as "plaid", and
- * the vendor's stable id for it. Both are null for a row read from a CSV
+ * vendorId are the name of the vendor the transaction came from and the
+ * vendor's stable id for it. Both are null for a row read from a CSV
  * file, which has a fingerprint in their place. raw is the row or the
  * vendor's object as received, kept as an archive. reportedAt is when
  * onTransaction ran for it, and null while it is pending.
@@ -126,14 +127,37 @@ export interface RecordResult {
 /**
  * One page of an account's transactions. total is the count of every
  * transaction that matches the search, page is the page that was read (the
- * last page when a later one was asked for), and pages is how many pages
- * there are, never less than 1.
+ * last page when a later one was asked for), pages is how many pages there
+ * are, never less than 1, and pageSize is the most rows a page holds.
  */
 export interface TransactionPage {
   transactions: BankTransaction[];
   total: number;
   page: number;
   pages: number;
+  pageSize: number;
+}
+
+/** The first and last day of a period, each written as "2026-12-01". */
+export interface TransactionPeriod {
+  from: string;
+  to: string;
+}
+
+/** One page of the accounts with their balances. total is the count of every account. */
+export interface AccountPage {
+  accounts: AccountSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** One page of the statements with their accounts. total is the count of every statement. */
+export interface StatementPage {
+  statements: StatementSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface TransactionFilter {
@@ -263,7 +287,6 @@ export interface Reconciliation {
   ledgerAccountLabel: string | null;
   ledgerBalanceCents: number | null;
   ledgerDifferenceCents: number | null;
-  transactions: BankTransaction[];
 }
 
 /** An account with its balance today and its last import. */
@@ -347,15 +370,22 @@ export function parseCents(text: string): number | null {
   return negative ? -cents : cents;
 }
 
-const accountingDollars = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  currencySign: "accounting",
-});
+const accounting = new Map<string, Intl.NumberFormat>();
 
-/** Whole cents as dollars in accounting notation: a negative amount is in parentheses. */
-export function formatMoney(cents: number): string {
-  return accountingDollars.format(toDollars(cents));
+/**
+ * Whole cents as an amount of the currency in accounting notation: a
+ * negative amount is in parentheses. `currency` is an account's ISO 4217
+ * code, such as "USD".
+ */
+export function formatMoney(cents: number, currency: string = "USD"): string {
+  let format = accounting.get(currency);
+
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", { style: "currency", currency, currencySign: "accounting" });
+    accounting.set(currency, format);
+  }
+
+  return format.format(toDollars(cents));
 }
 
 /** The day of a timestamp, "2026-12-14", in UTC, so the server and the browser print the same text. */

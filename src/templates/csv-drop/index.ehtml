@@ -1,4 +1,3 @@
-import "../account-list/style.css";
 import { File } from "@elements/app";
 import { Alert } from "@elements/ui/alert";
 import { FileUpload } from "@elements/ui/file-upload";

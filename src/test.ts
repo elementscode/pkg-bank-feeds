@@ -1,4 +1,4 @@
-import { File, Request, Response, test, equal, throws, db } from "@elements/app";
+import { File, ForbiddenError, NotFoundError, Request, Response, test, equal, throws, db } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
 import {
@@ -7,6 +7,7 @@ import {
   BankFeedsAction,
   BankTransaction,
   DuplicateStatus,
+  formatMoney,
   parseCents,
 } from "./models";
 import {
@@ -22,18 +23,21 @@ import { Account } from "./pages/account/template";
 import loadAccounts from "./pages/accounts";
 import { Accounts } from "./pages/accounts/template";
 import loadReconcile from "./pages/reconcile";
+import { Reconcile } from "./pages/reconcile/template";
 import loadStatement from "./pages/statement";
 import { Statement } from "./pages/statement/template";
 import {
+  PAGE_SIZE,
   accountBalance,
   addStatement,
   confirmDuplicate,
-  exportMonthCsv,
   importCsv,
   listAccounts,
   listPossibleDuplicates,
   listTransactions,
   markReconciled,
+  pageStatements,
+  pageTransactions,
   reconcile,
   recordTransactions,
   rejectDuplicate,
@@ -410,6 +414,84 @@ test("bank feeds", () => {
     equal(again.id, account.id);
   });
 
+  test("a vendor account at another bank does not take over a CSV account with the same mask and kind", () => {
+    const account = checking();
+
+    const other = upsertAccount({
+      name: "Checking at another bank",
+      kind: BankAccountKind.Checking,
+      institution: "Other Bank",
+      mask: "0001",
+      vendor: "testvendor",
+      vendorId: "acc_other",
+    });
+
+    equal(other.id === account.id, false);
+
+    /* The bank's name is compared without case. */
+    const same = upsertAccount({
+      name: "Checking",
+      kind: BankAccountKind.Checking,
+      institution: "TEST BANK",
+      mask: "0001",
+      vendor: "testvendor",
+      vendorId: "acc_same",
+    });
+
+    equal(same.id, account.id);
+  });
+
+  test("an amount is written in its account's currency", () => {
+    equal(formatMoney(-25025), "($250.25)");
+    equal(formatMoney(120000, "EUR"), "€1,200.00");
+  });
+
+  test("the account page of an id no account has is not found", () => {
+    configure({}, { authorize: () => true });
+
+    const err = throws(() => {
+      loadAccount(request({ id: "0193e3a0-0000-7000-8000-00000000ffff" }), response);
+    });
+
+    equal(err instanceof NotFoundError, true);
+  });
+
+  test("the reconcile page reads one page of the statements, the latest period first", () => {
+    configure({}, { authorize: () => true });
+
+    const account = checking();
+
+    for (let month = 1; month <= 12; month += 1) {
+      for (let year = 2022; year <= 2026; year += 1) {
+        const mm = String(month).padStart(2, "0");
+
+        addStatement({
+          accountId: account.id,
+          periodStartsOn: `${year}-${mm}-01`,
+          periodEndsOn: `${year}-${mm}-28`,
+          endingBalanceCents: 0,
+        });
+      }
+    }
+
+    const first = pageStatements();
+
+    equal(first.total, 60);
+    equal(first.statements.length, PAGE_SIZE);
+    equal(first.statements[0].statement.periodEndsOn, "2026-12-28");
+    equal(first.statements[0].account.id, account.id);
+
+    const second = loadReconcile({ params: {}, query: { page: "2" } } as unknown as Request, response);
+
+    equal(second.page, 2);
+    equal(second.statements.length, 10);
+    equal(second.statements[9].statement.periodEndsOn, "2022-01-28");
+
+    const ids = [...first.statements, ...second.statements].map((each) => each.statement.id);
+
+    equal(new Set(ids).size, 60);
+  });
+
   test("reconcile compares the statement with the feed and the ledger", () => {
     const account = upsertAccount({
       name: "Checking",
@@ -447,7 +529,11 @@ test("bank feeds", () => {
     equal(first.ledgerBalanceCents, 194475);
     equal(first.ledgerDifferenceCents, 500);
     equal(first.ledgerAccountLabel, "1010 Operating cash");
-    equal(first.transactions.map((t) => t.vendorId), ["r2", "r1"]);
+
+    const inPeriod = pageTransactions(account.id, "", 1, { from: "2026-12-01", to: "2026-12-31" });
+
+    equal(inPeriod.transactions.map((t) => t.vendorId), ["r2", "r1"]);
+    equal(inPeriod.total, 2);
     equal([first.statement.periodStartsOn, first.statement.periodEndsOn], ["2026-12-01", "2026-12-31"]);
 
     throws(() => {
@@ -811,29 +897,14 @@ test("bank feeds", () => {
     equal(loadStatement(request({ statementId: statement.id }), response).reconciledByName, "");
   });
 
-  test("exportMonthCsv writes the month's transactions with the raw row", () => {
-    collect();
-
-    const account = checking();
-
-    importCsv(account.id, WELLS_FARGO);
-    importCsv(account.id, DEBIT_CREDIT.replace("2026-12-06", "2026-11-30"));
-
-    const rows = parseCsv(exportMonthCsv(account.id, "2026-12"));
-
-    equal(rows[0], ["postedOn", "description", "amount", "status", "vendor", "vendorId", "fingerprint", "raw"]);
-    equal(rows.length, 6);
-    equal(rows[1].slice(0, 6), ["2026-12-01", "CHECK", "-250.25", "posted", "", ""]);
-    equal(rows[1][6], "2026-12-01|-25025|CHECK|1");
-    equal(JSON.parse(rows[1][7]).checkNumber, "1042");
-  });
-
   test("a page refuses when the app passed no authorize hook", () => {
     configure({}, {});
 
-    throws(() => {
+    const err = throws(() => {
       loadAccounts(request({}), response);
     });
+
+    equal(err instanceof ForbiddenError, true);
   });
 
   test("a hook that takes no argument is accepted and allows every action", () => {
@@ -957,5 +1028,18 @@ test("bank feeds", () => {
 
     equal(page.includes("Mark reconciled"), true);
     equal(page.includes("href='/money/reconcile'"), true);
+    equal(page.includes(`/money/reconcile/${statement.id}?page=1#transactions`), false);
+    equal(page.includes("Showing 1 to 4 of 4"), true);
+
+    /* A reconciled statement has no button to mark it. */
+    const done = new Statement({ data: markStatementReconciled(statement.id) }).toHtml();
+
+    equal(done.includes("Mark reconciled"), false);
+    equal(done.includes("Reconciled"), true);
+
+    const list = new Reconcile({ data: loadReconcile(request({}), response) }).toHtml();
+
+    equal(list.includes(`href='/money/reconcile/${statement.id}'`), true);
+    equal(list.includes("No statement yet"), false);
   });
 });

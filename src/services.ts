@@ -1,13 +1,19 @@
-import { ValidationError, db } from "@elements/app";
-import { bankFeedsHooks, settle } from "./configure";
-import { readBankCsv, writeCsv } from "./csv";
+import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import {
+  ledgerAccountOptions,
+  ledgerBalance,
+  reportTransaction,
+  reportTransactionChanged,
+  reportTransactionRemoved,
+} from "./configure";
+import { readBankCsv } from "./csv";
+import {
+  AccountPage,
   AccountSummary,
   BankAccount,
   BankTransaction,
   CsvImportResult,
   DuplicateStatus,
-  LedgerAccountOption,
   NewBankAccount,
   NewBankTransaction,
   NewStatement,
@@ -15,29 +21,83 @@ import {
   Reconciliation,
   RecordResult,
   Statement,
+  StatementPage,
   StatementSummary,
   TransactionFilter,
   TransactionPage,
-  toDollars,
+  TransactionPeriod,
 } from "./models";
+
+/** How many rows a page of a list holds: transactions, accounts or statements. */
+export const PAGE_SIZE = 50;
+
+/* The page of a list to read: the page asked for, from 1 to the last page of `total` rows. */
+function shownPage(page: number, total: number): number {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return Math.min(Math.max(1, Math.floor(page) || 1), pages);
+}
+
+/* The columns of a BankAccount, read from bankFeeds.accounts under the name `a`. */
+const ACCOUNT_COLUMNS = sql`
+  a.id,
+  a.name,
+  a.institution,
+  a.mask,
+  a.kind,
+  a.currency,
+  a.ledgerAccountId,
+  a.vendor,
+  a.vendorId,
+  a.openingBalanceCents::float8 as openingBalanceCents,
+  to_char(a.openingBalanceOn, 'YYYY-MM-DD') as openingBalanceOn
+`;
+
+/* The columns of a BankTransaction, read from bankFeeds.transactions. */
+const TRANSACTION_COLUMNS = sql`
+  id,
+  accountId,
+  to_char(postedOn, 'YYYY-MM-DD') as postedOn,
+  description,
+  amountCents::float8 as amountCents,
+  pending,
+  vendor,
+  vendorId,
+  fingerprint,
+  raw,
+  reportedAt
+`;
+
+/*
+ * The balance of the account `a` at the end of the day `asOf`: its opening
+ * balance plus its posted transactions from the opening date through that
+ * day. With a null `asOf`, every posted transaction counts. This is the one
+ * place a balance is defined.
+ */
+function balanceCents(asOf: string | null): Sql {
+  return sql`
+    (
+      a.openingBalanceCents + coalesce((
+        select sum(t.amountCents)
+        from bankFeeds.transactions t
+        where t.accountId = a.id
+          and not t.pending
+          and (a.openingBalanceOn is null or t.postedOn >= a.openingBalanceOn)
+          and (${asOf}::date is null or t.postedOn <= ${asOf}::date)
+      ), 0)
+    )::float8
+  `;
+}
 
 /** @server */
 export function listAccounts(): BankAccount[] {
   return db.query<BankAccount>`
-    select
-      id,
-      name,
-      institution,
-      mask,
-      kind,
-      currency,
-      ledgerAccountId,
-      vendor,
-      vendorId,
-      openingBalanceCents::float8 as openingBalanceCents,
-      to_char(openingBalanceOn, 'YYYY-MM-DD') as openingBalanceOn
-    from bankFeeds.accounts
-    order by name, mask
+    select ${ACCOUNT_COLUMNS}
+    from bankFeeds.accounts a
+    order by
+      a.name,
+      a.mask,
+      a.id
   `.all();
 }
 
@@ -48,20 +108,9 @@ export function listAccounts(): BankAccount[] {
  */
 export function findAccount(id: string): BankAccount {
   return db.query<BankAccount>`
-    select
-      id,
-      name,
-      institution,
-      mask,
-      kind,
-      currency,
-      ledgerAccountId,
-      vendor,
-      vendorId,
-      openingBalanceCents::float8 as openingBalanceCents,
-      to_char(openingBalanceOn, 'YYYY-MM-DD') as openingBalanceOn
-    from bankFeeds.accounts
-    where id = ${id}
+    select ${ACCOUNT_COLUMNS}
+    from bankFeeds.accounts a
+    where a.id = ${id}
   `.firstOrThrow("No bank account has that id.");
 }
 
@@ -86,12 +135,15 @@ function existingAccountId(account: NewBankAccount): string | null {
     return linked.id;
   }
 
-  /* An account made for CSV files, with the same last four digits and kind,
-     is the same bank account. The vendor takes it over, so its CSV rows
-     and the vendor's transactions are compared for duplicates. */
+  /* An account made for CSV files, with the same last four digits and kind
+     at the same bank, is the same bank account. The vendor takes it over,
+     so its CSV rows and the vendor's transactions are compared for
+     duplicates. An account whose bank was not given matches any bank. */
   if (account.mask === undefined || account.mask === null) {
     return null;
   }
+
+  const institution = account.institution ?? null;
 
   const unlinked = db.query<{ id: string }>`
     select id
@@ -99,7 +151,14 @@ function existingAccountId(account: NewBankAccount): string | null {
     where vendorId is null
       and mask = ${account.mask}
       and kind = ${account.kind}
-    order by createdAt
+      and (
+        institution is null
+        or ${institution}::text is null
+        or lower(institution) = lower(${institution}::text)
+      )
+    order by
+      createdAt,
+      id
     limit 1
   `.first();
 
@@ -194,31 +253,20 @@ export function listTransactions(filter: TransactionFilter = {}): BankTransactio
   const limit = filter.limit ?? null;
 
   return db.query<BankTransaction>`
-    select
-      id,
-      accountId,
-      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-      description,
-      amountCents::float8 as amountCents,
-      pending,
-      vendor,
-      vendorId,
-      fingerprint,
-      raw,
-      reportedAt
+    select ${TRANSACTION_COLUMNS}
     from bankFeeds.transactions
     where (${accountId}::uuid is null or accountId = ${accountId}::uuid)
       and (${from}::date is null or postedOn >= ${from}::date)
       and (${to}::date is null or postedOn <= ${to}::date)
       and (${anyVendor}::boolean or vendor is not distinct from ${vendor}::text)
       and (${pending}::boolean is null or pending = ${pending}::boolean)
-    order by postedOn desc, createdAt desc, id desc
+    order by
+      postedOn desc,
+      createdAt desc,
+      id desc
     limit ${limit}::int
   `.all();
 }
-
-/** How many transactions a page of an account's transactions holds. */
-export const PAGE_SIZE = 50;
 
 /* Text for a like pattern, with the characters a pattern reads as
    wildcards written as themselves. */
@@ -231,40 +279,41 @@ function escapeLike(text: string): string {
  * text, newest first, with the count of every transaction that matches.
  * Transactions of one day are in the order they were stored, then of their
  * id, so a transaction is on one page only. With no text, every transaction
- * of the account matches.
+ * of the account matches. With a period, only the posted transactions from
+ * its first day through its last day match, which is what a statement's
+ * page lists.
  *
  * @server
  */
-export function pageTransactions(accountId: string, text: string = "", page: number = 1): TransactionPage {
+export function pageTransactions(
+  accountId: string,
+  text: string = "",
+  page: number = 1,
+  period: TransactionPeriod | null = null,
+): TransactionPage {
   const pattern = `%${escapeLike(text.trim())}%`;
+
+  const within = period
+    ? sql`and not pending and postedOn >= ${period.from}::date and postedOn <= ${period.to}::date`
+    : sql``;
 
   const counted = db.query<{ count: number }>`
     select count(*)::int as count
     from bankFeeds.transactions
     where accountId = ${accountId}::uuid
       and description ilike ${pattern}
+      ${within}
   `.first();
 
   const total = counted?.count ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const shown = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const shown = shownPage(page, total);
 
   const transactions = db.query<BankTransaction>`
-    select
-      id,
-      accountId,
-      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-      description,
-      amountCents::float8 as amountCents,
-      pending,
-      vendor,
-      vendorId,
-      fingerprint,
-      raw,
-      reportedAt
+    select ${TRANSACTION_COLUMNS}
     from bankFeeds.transactions
     where accountId = ${accountId}::uuid
       and description ilike ${pattern}
+      ${within}
     order by
       postedOn desc,
       createdAt desc,
@@ -273,23 +322,18 @@ export function pageTransactions(accountId: string, text: string = "", page: num
     offset ${(shown - 1) * PAGE_SIZE}
   `.all();
 
-  return { transactions, total, page: shown, pages };
+  return {
+    transactions,
+    total,
+    page: shown,
+    pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    pageSize: PAGE_SIZE,
+  };
 }
 
 function findTransaction(id: string): BankTransaction {
   return db.query<BankTransaction>`
-    select
-      id,
-      accountId,
-      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-      description,
-      amountCents::float8 as amountCents,
-      pending,
-      vendor,
-      vendorId,
-      fingerprint,
-      raw,
-      reportedAt
+    select ${TRANSACTION_COLUMNS}
     from bankFeeds.transactions
     where id = ${id}
   `.firstOrThrow("No transaction has that id.");
@@ -338,11 +382,7 @@ function keyOf(row: NewBankTransaction): RowKey {
  * row too.
  */
 function report(transaction: BankTransaction, account: BankAccount, result: RecordResult): void {
-  const onTransaction = bankFeedsHooks().onTransaction;
-
-  if (onTransaction) {
-    settle(onTransaction(transaction, account));
-  }
+  reportTransaction(transaction, account);
 
   db.query`
     update bankFeeds.transactions
@@ -392,18 +432,7 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
   const raw = JSON.stringify(row.raw ?? {});
 
   const previous = db.query<BankTransaction>`
-    select
-      id,
-      accountId,
-      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-      description,
-      amountCents::float8 as amountCents,
-      pending,
-      vendor,
-      vendorId,
-      fingerprint,
-      raw,
-      reportedAt
+    select ${TRANSACTION_COLUMNS}
     from bankFeeds.transactions
     where accountId = ${account.id}
       and (
@@ -525,11 +554,7 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
   const changed = findTransaction(previous.id);
 
   if (previous.reportedAt) {
-    const onTransactionChanged = bankFeedsHooks().onTransactionChanged;
-
-    if (onTransactionChanged) {
-      settle(onTransactionChanged(changed, previous, account));
-    }
+    reportTransactionChanged(changed, previous, account);
   }
   else if (!pending) {
     /* A pending transaction that has now posted is reported for the first time. */
@@ -584,18 +609,7 @@ export function removeTransaction(vendor: string, vendorId: string): number {
       delete from bankFeeds.transactions
       where vendor = ${vendor}
         and vendorId = ${vendorId}
-      returning
-        id,
-        accountId,
-        to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-        description,
-        amountCents::float8 as amountCents,
-        pending,
-        vendor,
-        vendorId,
-        fingerprint,
-        raw,
-        reportedAt
+      returning ${TRANSACTION_COLUMNS}
     `.all();
 
     db.query`
@@ -605,11 +619,9 @@ export function removeTransaction(vendor: string, vendorId: string): number {
         and status <> ${DuplicateStatus.Rejected}
     `;
 
-    const onTransactionRemoved = bankFeedsHooks().onTransactionRemoved;
-
     for (const transaction of removed) {
-      if (transaction.reportedAt && onTransactionRemoved) {
-        settle(onTransactionRemoved(transaction, findAccount(transaction.accountId)));
+      if (transaction.reportedAt) {
+        reportTransactionRemoved(transaction, findAccount(transaction.accountId));
       }
     }
 
@@ -641,7 +653,10 @@ export function listPossibleDuplicates(accountId: string): PossibleDuplicate[] {
     join bankFeeds.transactions t on t.id = d.transactionId
     where d.accountId = ${accountId}
       and d.status = ${DuplicateStatus.Open}
-    order by d.postedOn desc, d.createdAt, d.id
+    order by
+      d.postedOn desc,
+      d.createdAt,
+      d.id
   `.all();
 }
 
@@ -811,16 +826,9 @@ export function importCsv(accountId: string, file: Uint8Array | string): CsvImpo
  */
 export function accountBalance(accountId: string, asOf: string | null = null): number {
   const row = db.query<{ cents: number }>`
-    select
-      (a.openingBalanceCents + coalesce(sum(t.amountCents), 0))::float8 as cents
+    select ${balanceCents(asOf)} as cents
     from bankFeeds.accounts a
-    left join bankFeeds.transactions t
-      on t.accountId = a.id
-      and not t.pending
-      and (a.openingBalanceOn is null or t.postedOn >= a.openingBalanceOn)
-      and (${asOf}::date is null or t.postedOn <= ${asOf}::date)
     where a.id = ${accountId}
-    group by a.id
   `.firstOrThrow("No bank account has that id.");
 
   return row.cents;
@@ -832,38 +840,33 @@ interface SummaryRow extends BankAccount {
   lastImportAt: Date | null;
 }
 
-/**
- * Every account with its balance, the number of its transactions and when
- * a transaction was last stored for it.
- *
- * @server
+/*
+ * The accounts that match `where`, each with its balance today, the number
+ * of its transactions and when a transaction was last stored for it, in the
+ * order of the accounts page. `page` is the limit and offset, or nothing
+ * for every account.
  */
-export function accountSummaries(): AccountSummary[] {
+function summaries(where: Sql, page: Sql): AccountSummary[] {
   const rows = db.query<SummaryRow>`
     select
-      a.id,
-      a.name,
-      a.institution,
-      a.mask,
-      a.kind,
-      a.currency,
-      a.ledgerAccountId,
-      a.vendor,
-      a.vendorId,
-      a.openingBalanceCents::float8 as openingBalanceCents,
-      to_char(a.openingBalanceOn, 'YYYY-MM-DD') as openingBalanceOn,
-      (
-        a.openingBalanceCents + coalesce(sum(t.amountCents) filter (
-          where not t.pending
-            and (a.openingBalanceOn is null or t.postedOn >= a.openingBalanceOn)
-        ), 0)
-      )::float8 as balanceCents,
-      count(t.id)::int as transactions,
-      max(t.createdAt) as lastImportAt
+      ${ACCOUNT_COLUMNS},
+      ${balanceCents(null)} as balanceCents,
+      s.transactions,
+      s.lastImportAt
     from bankFeeds.accounts a
-    left join bankFeeds.transactions t on t.accountId = a.id
-    group by a.id
-    order by a.name, a.mask
+    cross join lateral (
+      select
+        count(*)::int as transactions,
+        max(t.createdAt) as lastImportAt
+      from bankFeeds.transactions t
+      where t.accountId = a.id
+    ) s
+    ${where}
+    order by
+      a.name,
+      a.mask,
+      a.id
+    ${page}
   `.all();
 
   return rows.map((row) => {
@@ -873,20 +876,91 @@ export function accountSummaries(): AccountSummary[] {
   });
 }
 
+/**
+ * Every account with its balance, the number of its transactions and when
+ * a transaction was last stored for it.
+ *
+ * @server
+ */
+export function accountSummaries(): AccountSummary[] {
+  return summaries(sql``, sql``);
+}
+
+/**
+ * One account with its balance, the number of its transactions and when a
+ * transaction was last stored for it. Throws a NotFoundError when no
+ * account has the id.
+ *
+ * @server
+ */
+export function accountSummary(accountId: string): AccountSummary {
+  const found = summaries(sql`where a.id = ${accountId}`, sql``);
+
+  if (found.length === 0) {
+    throw new NotFoundError("No bank account has that id.");
+  }
+
+  return found[0];
+}
+
+/**
+ * One page of the accounts with their balances, in the order of their
+ * names, with the count of every account.
+ *
+ * @server
+ */
+export function pageAccountSummaries(page: number = 1): AccountPage {
+  const counted = db.query<{ count: number }>`
+    select count(*)::int as count
+    from bankFeeds.accounts
+  `.first();
+
+  const total = counted?.count ?? 0;
+  const shown = shownPage(page, total);
+
+  return {
+    accounts: summaries(sql``, sql`limit ${PAGE_SIZE} offset ${(shown - 1) * PAGE_SIZE}`),
+    total,
+    page: shown,
+    pageSize: PAGE_SIZE,
+  };
+}
+
+/* The columns of a Statement, read from bankFeeds.statements. */
+const STATEMENT_COLUMNS = sql`
+  id,
+  accountId,
+  to_char(periodStartsOn, 'YYYY-MM-DD') as periodStartsOn,
+  to_char(periodEndsOn, 'YYYY-MM-DD') as periodEndsOn,
+  endingBalanceCents::float8 as endingBalanceCents,
+  reconciledAt,
+  reconciledByUserId
+`;
+
 /** @server */
 export function findStatement(id: string): Statement {
   return db.query<Statement>`
-    select
-      id,
-      accountId,
-      to_char(periodStartsOn, 'YYYY-MM-DD') as periodStartsOn,
-      to_char(periodEndsOn, 'YYYY-MM-DD') as periodEndsOn,
-      endingBalanceCents::float8 as endingBalanceCents,
-      reconciledAt,
-      reconciledByUserId
+    select ${STATEMENT_COLUMNS}
     from bankFeeds.statements
     where id = ${id}
   `.firstOrThrow("No statement has that id.");
+}
+
+/* Each statement beside its account, read with one query for the accounts. */
+function withAccounts(statements: Statement[]): StatementSummary[] {
+  const ids = [...new Set(statements.map((statement) => statement.accountId))];
+
+  const found = db.query<BankAccount>`
+    select ${ACCOUNT_COLUMNS}
+    from bankFeeds.accounts a
+    where a.id = any(${ids}::uuid[])
+  `.all();
+
+  const accounts = new Map(found.map((account) => [account.id, account]));
+
+  return statements.map((statement) => {
+    return { statement, account: accounts.get(statement.accountId)! };
+  });
 }
 
 /**
@@ -895,24 +969,45 @@ export function findStatement(id: string): Statement {
  * @server
  */
 export function listStatements(): StatementSummary[] {
-  const accounts = new Map(listAccounts().map((account) => [account.id, account]));
-
   const statements = db.query<Statement>`
-    select
-      id,
-      accountId,
-      to_char(periodStartsOn, 'YYYY-MM-DD') as periodStartsOn,
-      to_char(periodEndsOn, 'YYYY-MM-DD') as periodEndsOn,
-      endingBalanceCents::float8 as endingBalanceCents,
-      reconciledAt,
-      reconciledByUserId
+    select ${STATEMENT_COLUMNS}
     from bankFeeds.statements
-    order by periodEndsOn desc, createdAt desc
+    order by
+      periodEndsOn desc,
+      createdAt desc,
+      id desc
   `.all();
 
-  return statements.map((statement) => {
-    return { statement, account: accounts.get(statement.accountId)! };
-  });
+  return withAccounts(statements);
+}
+
+/**
+ * One page of the statements with their accounts, the latest period first,
+ * with the count of every statement.
+ *
+ * @server
+ */
+export function pageStatements(page: number = 1): StatementPage {
+  const counted = db.query<{ count: number }>`
+    select count(*)::int as count
+    from bankFeeds.statements
+  `.first();
+
+  const total = counted?.count ?? 0;
+  const shown = shownPage(page, total);
+
+  const statements = db.query<Statement>`
+    select ${STATEMENT_COLUMNS}
+    from bankFeeds.statements
+    order by
+      periodEndsOn desc,
+      createdAt desc,
+      id desc
+    limit ${PAGE_SIZE}
+    offset ${(shown - 1) * PAGE_SIZE}
+  `.all();
+
+  return { statements: withAccounts(statements), total, page: shown, pageSize: PAGE_SIZE };
 }
 
 /**
@@ -963,18 +1058,6 @@ export function addStatement(statement: NewStatement): Statement {
   return findStatement(row.id);
 }
 
-/**
- * The ledger accounts the app offers for a bank account, from its
- * ledgerAccounts hook, or null when the app passed no hook.
- *
- * @server
- */
-export function ledgerAccountOptions(): LedgerAccountOption[] | null {
-  const ledgerAccounts = bankFeedsHooks().ledgerAccounts;
-
-  return ledgerAccounts ? settle(ledgerAccounts()) : null;
-}
-
 /*
  * What a page calls a bank account's ledger account: the label the app's
  * ledgerAccounts hook gives it, or the id when there is no hook or the hook
@@ -993,8 +1076,9 @@ function ledgerAccountLabel(ledgerAccountId: string | null): string | null {
 /**
  * Compares a statement with the stored transactions and with the ledger:
  * the bank's ending balance, the bank-feed balance through the period end,
- * the ledger balance from the app's ledgerBalance hook, each difference,
- * and the transactions in the period.
+ * the ledger balance from the app's ledgerBalance hook, and each
+ * difference. pageTransactions with the statement's period reads the
+ * transactions in the period.
  *
  * @server
  */
@@ -1002,11 +1086,10 @@ export function reconcile(statementId: string): Reconciliation {
   const statement = findStatement(statementId);
   const account = findAccount(statement.accountId);
   const bankFeedBalanceCents = accountBalance(account.id, statement.periodEndsOn);
-  const ledgerBalance = bankFeedsHooks().ledgerBalance;
   let ledgerBalanceCents: number | null = null;
 
-  if (ledgerBalance && account.ledgerAccountId !== null) {
-    ledgerBalanceCents = settle(ledgerBalance(account.ledgerAccountId, statement.periodEndsOn));
+  if (account.ledgerAccountId !== null) {
+    ledgerBalanceCents = ledgerBalance(account.ledgerAccountId, statement.periodEndsOn);
   }
 
   return {
@@ -1017,89 +1100,45 @@ export function reconcile(statementId: string): Reconciliation {
     ledgerAccountLabel: ledgerAccountLabel(account.ledgerAccountId),
     ledgerBalanceCents,
     ledgerDifferenceCents: ledgerBalanceCents === null ? null : statement.endingBalanceCents - ledgerBalanceCents,
-    transactions: listTransactions({
-      accountId: account.id,
-      from: statement.periodStartsOn,
-      to: statement.periodEndsOn,
-      pending: false,
-    }),
   };
 }
 
 /**
  * Marks a statement reconciled and records who did it and when. Refused
  * while the statement's ending balance differs from the bank-feed balance
- * or from the ledger balance.
+ * or from the ledger balance. The statement's row is locked while the
+ * balances are compared, so a changed ending balance waits for the mark or
+ * the mark sees the new balance.
  *
  * @server
  */
 export function markReconciled(statementId: string, reconciledByUserId: string | null = null): Statement {
-  const reconciliation = reconcile(statementId);
+  return db.tx(() => {
+    db.query`
+      select id
+      from bankFeeds.statements
+      where id = ${statementId}
+      for update
+    `.firstOrThrow("No statement has that id.");
 
-  if (reconciliation.feedDifferenceCents !== 0) {
-    throw new ValidationError("The statement's ending balance differs from the stored transactions.");
-  }
+    const reconciliation = reconcile(statementId);
 
-  if (reconciliation.ledgerDifferenceCents !== null && reconciliation.ledgerDifferenceCents !== 0) {
-    throw new ValidationError("The statement's ending balance differs from the ledger.");
-  }
+    if (reconciliation.feedDifferenceCents !== 0) {
+      throw new ValidationError("The statement's ending balance differs from the stored transactions.");
+    }
 
-  db.query`
-    update bankFeeds.statements
-    set
-      reconciledAt = now(),
-      reconciledByUserId = ${reconciledByUserId}::uuid
-    where id = ${statementId}
-  `;
+    if (reconciliation.ledgerDifferenceCents !== null && reconciliation.ledgerDifferenceCents !== 0) {
+      throw new ValidationError("The statement's ending balance differs from the ledger.");
+    }
 
-  return findStatement(statementId);
-}
+    db.query`
+      update bankFeeds.statements
+      set
+        reconciledAt = now(),
+        reconciledByUserId = ${reconciledByUserId}::uuid
+      where id = ${statementId}
+    `;
 
-/**
- * The stored transactions of an account for one month ("2026-11") as CSV
- * text, oldest first, with the raw row or vendor object in the last column.
- * An app writes it to a file so its records do not depend on how long the
- * bank or the vendor keeps them.
- *
- * @server
- */
-export function exportMonthCsv(accountId: string, month: string): string {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    throw new ValidationError(`"${month}" is not a month written as 2026-11.`);
-  }
-
-  const rows = db.query<BankTransaction>`
-    select
-      id,
-      accountId,
-      to_char(postedOn, 'YYYY-MM-DD') as postedOn,
-      description,
-      amountCents::float8 as amountCents,
-      pending,
-      vendor,
-      vendorId,
-      fingerprint,
-      raw,
-      reportedAt
-    from bankFeeds.transactions
-    where accountId = ${accountId}
-      and postedOn >= ${month + "-01"}::date
-      and postedOn < ${month + "-01"}::date + interval '1 month'
-    order by postedOn, createdAt, id
-  `.all();
-
-  const lines = rows.map((row) => {
-    return [
-      row.postedOn,
-      row.description,
-      toDollars(row.amountCents).toFixed(2),
-      row.pending ? "pending" : "posted",
-      row.vendor ?? "",
-      row.vendorId ?? "",
-      row.fingerprint ?? "",
-      JSON.stringify(row.raw),
-    ];
+    return findStatement(statementId);
   });
-
-  return writeCsv([["postedOn", "description", "amount", "status", "vendor", "vendorId", "fingerprint", "raw"], ...lines]);
 }

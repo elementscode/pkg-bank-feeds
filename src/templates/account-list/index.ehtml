@@ -1,4 +1,3 @@
-import "./style.css";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../models";
 
@@ -31,11 +30,11 @@ import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../mode
               {each.account.name}
             </a>
           </TableCell>
-          <TableCell class="bank-feeds-muted">{accountLabel(each.account)}</TableCell>
+          <TableCell class="text-ink-soft tabular">{accountLabel(each.account)}</TableCell>
           <TableCell>{each.account.kind}</TableCell>
           <TableCell align="end">{each.transactions}</TableCell>
-          <TableCell class="bank-feeds-muted">{formatDay(each.lastImportAt)}</TableCell>
-          <TableCell align="end">{formatMoney(each.balanceCents)}</TableCell>
+          <TableCell class="text-ink-soft tabular">{formatDay(each.lastImportAt)}</TableCell>
+          <TableCell align="end">{formatMoney(each.balanceCents, each.account.currency)}</TableCell>
         </tr>
       </tbody>
     </table>

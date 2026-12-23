@@ -3,7 +3,7 @@
 -- Bank accounts and their transactions in their own schema.
 -- bankFeeds.accounts is one row per bank account. bankFeeds.transactions
 -- holds every transaction as it was received, from a CSV file or a vendor
--- such as Plaid. bankFeeds.possibleDuplicates holds rows that matched a
+-- that links the bank. bankFeeds.possibleDuplicates holds rows that matched a
 -- transaction from another source, until a person decides.
 -- bankFeeds.statements holds the bank's ending balance per period, for
 -- reconciling. Money is whole cents. A column that ends in On is a calendar
@@ -67,7 +67,7 @@ create table if not exists bankFeeds.accounts (
   -- the app fills and not a foreign key. Null while no ledger account is set.
   ledgerAccountId uuid,
 
-  -- The vendor that linked the account, such as 'plaid', and the account's
+  -- The name of the vendor that linked the account, and the account's
   -- id there. Both are null for an account that only takes CSV files.
   vendor text,
   vendorId text,
@@ -116,7 +116,7 @@ create table if not exists bankFeeds.transactions (
   amountCents bigint not null,
   pending boolean not null default false,
 
-  -- The vendor the transaction came from, such as 'plaid', and the vendor's
+  -- The name of the vendor the transaction came from, and the vendor's
   -- stable id for it. Both are null for a row read from a CSV file.
   vendor text,
   vendorId text,

@@ -147,6 +147,29 @@ function rowError(line: number, message: string): ValidationError {
   return new ValidationError(`Row ${line}: ${message}`);
 }
 
+/*
+ * The day and the amount of the row on a line of the file. Throws a
+ * ValidationError that names the line when the date cell is not a date or
+ * the amount was not a number.
+ */
+function dayAndAmount(
+  line: number,
+  dateCell: string,
+  amountCents: number | null,
+): { postedOn: string; amountCents: number } {
+  const postedOn = parseDate(dateCell);
+
+  if (!postedOn) {
+    throw rowError(line, `"${dateCell}" is not a date.`);
+  }
+
+  if (amountCents === null) {
+    throw rowError(line, "the amount is not a number.");
+  }
+
+  return { postedOn, amountCents };
+}
+
 /* A file whose first row names its columns. */
 function readWithHeader(cells: string[][]): CsvRow[] {
   const names = cells[0].map((cell) => cell.trim());
@@ -174,16 +197,10 @@ function readWithHeader(cells: string[][]): CsvRow[] {
 
   for (let i = 1; i < cells.length; i++) {
     const row = cells[i];
-    const postedOn = parseDate(row[date] ?? "");
-
-    if (!postedOn) {
-      throw rowError(i + 1, `"${row[date] ?? ""}" is not a date.`);
-    }
-
-    let amountCents: number | null = null;
+    let cents: number | null = null;
 
     if (amount >= 0) {
-      amountCents = parseCents(row[amount] ?? "");
+      cents = parseCents(row[amount] ?? "");
     }
     else {
       /* A debit column holds money leaving the account and a credit column
@@ -192,13 +209,11 @@ function readWithHeader(cells: string[][]): CsvRow[] {
       const into = credit >= 0 && (row[credit] ?? "").trim() !== "" ? parseCents(row[credit]) : 0;
 
       if (out !== null && into !== null) {
-        amountCents = Math.abs(into) - Math.abs(out);
+        cents = Math.abs(into) - Math.abs(out);
       }
     }
 
-    if (amountCents === null) {
-      throw rowError(i + 1, "the amount is not a number.");
-    }
+    const { postedOn, amountCents } = dayAndAmount(i + 1, row[date] ?? "", cents);
 
     const raw: Record<string, string> = {};
 
@@ -231,16 +246,7 @@ function isWellsFargo(first: string[]): boolean {
 
 function readWellsFargo(cells: string[][]): CsvRow[] {
   return cells.map((row, i) => {
-    const postedOn = parseDate(row[0] ?? "");
-    const amountCents = parseCents(row[1] ?? "");
-
-    if (!postedOn) {
-      throw rowError(i + 1, `"${row[0] ?? ""}" is not a date.`);
-    }
-
-    if (amountCents === null) {
-      throw rowError(i + 1, "the amount is not a number.");
-    }
+    const { postedOn, amountCents } = dayAndAmount(i + 1, row[0] ?? "", parseCents(row[1] ?? ""));
 
     return {
       postedOn,
@@ -285,16 +291,7 @@ function readColumns(cells: string[][]): CsvRow[] {
   }
 
   return cells.map((row, i) => {
-    const postedOn = parseDate(row[date] ?? "");
-    const amountCents = parseCents(row[amount] ?? "");
-
-    if (!postedOn) {
-      throw rowError(i + 1, `"${row[date] ?? ""}" is not a date.`);
-    }
-
-    if (amountCents === null) {
-      throw rowError(i + 1, "the amount is not a number.");
-    }
+    const { postedOn, amountCents } = dayAndAmount(i + 1, row[date] ?? "", parseCents(row[amount] ?? ""));
 
     const raw: Record<string, string> = {};
 
@@ -337,18 +334,4 @@ export function readBankCsv(text: string): CsvFile {
   }
 
   return { layout: "header", rows: readWithHeader(cells) };
-}
-
-/* Quotes a cell when it holds a comma, a quote or a line break. */
-function csvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-
-  return value;
-}
-
-/** Writes rows of cells as CSV text, one line per row. */
-export function writeCsv(rows: string[][]): string {
-  return rows.map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
 }

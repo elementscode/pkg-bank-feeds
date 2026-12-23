@@ -1,15 +1,16 @@
-import "../account-list/style.css";
 import { Badge } from "@elements/ui/badge";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { BankTransaction, formatMoney } from "../../models";
 
 /**
  * Transactions as a table: the day, the description, where the row came
- * from and the signed amount. A pending transaction is marked.
+ * from and the signed amount. A pending transaction is marked. `currency`
+ * is the account's currency code, which the amounts are written in.
  */
 <TransactionList (
   transactions: BankTransaction[],
   label: string = "Transactions",
+  currency: string = "USD",
 )>
   <Table {label} class="bank-feeds-transaction-list">
     <table>
@@ -23,13 +24,13 @@ import { BankTransaction, formatMoney } from "../../models";
       </thead>
       <tbody>
         <tr e:for={transaction of transactions}>
-          <TableCell class="bank-feeds-muted">{transaction.postedOn}</TableCell>
+          <TableCell class="text-ink-soft tabular">{transaction.postedOn}</TableCell>
           <TableCell wrap>
             {transaction.description}
             <Badge e:if={transaction.pending} variant="warning">Pending</Badge>
           </TableCell>
-          <TableCell class="bank-feeds-muted">{transaction.vendor ?? "csv"}</TableCell>
-          <TableCell align="end">{formatMoney(transaction.amountCents)}</TableCell>
+          <TableCell class="text-ink-soft">{transaction.vendor ?? "csv"}</TableCell>
+          <TableCell align="end">{formatMoney(transaction.amountCents, currency)}</TableCell>
         </tr>
       </tbody>
     </table>

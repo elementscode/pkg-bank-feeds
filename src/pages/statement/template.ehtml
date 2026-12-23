@@ -1,5 +1,8 @@
 import { Alert } from "@elements/ui/alert";
+import { Badge } from "@elements/ui/badge";
 import { Button, ButtonLink } from "@elements/ui/button";
+import { PageHeader } from "@elements/ui/page-header";
+import { TableFrame } from "@elements/ui/table-frame";
 import { Reconciliation, formatDay } from "../../models";
 import { markStatementReconciled } from "../../rpc";
 import type { StatementData } from "./index";
@@ -26,6 +29,12 @@ function onMark(state: StatementState) {
   }
 }
 
+/* The address of one page of the transactions in the period. It ends at
+   the transactions, so the browser opens the page there. */
+function pageUrl(data: StatementData, page: number): string {
+  return `${data.path}/reconcile/${data.reconciliation.statement.id}?page=${page}#transactions`;
+}
+
 /**
  * The whole page of one statement: the statement's ending balance, the
  * bank-feed balance and the ledger balance with each difference, the button
@@ -41,30 +50,47 @@ function onMark(state: StatementState) {
   },
 )>
   <div class="stack is-xl bank-feeds-statement">
-    <header class="cluster">
-      <div class="stack is-xs">
-        <p class="eyebrow">Reconcile {state.reconciliation.account.name}</p>
-        <h1>{state.reconciliation.statement.periodStartsOn} to {state.reconciliation.statement.periodEndsOn}</h1>
-      </div>
-      <ButtonLink href={`${data.path}/reconcile`}>All statements</ButtonLink>
-      <ButtonLink href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
-    </header>
+    <PageHeader
+      label={`Reconcile ${state.reconciliation.account.name}`}
+      title={`${state.reconciliation.statement.periodStartsOn} to ${state.reconciliation.statement.periodEndsOn}`}
+      backHref={`${data.path}/reconcile`}
+      backText="Statements"
+    >
+      <Badge slot="badge" e:if={state.reconciliation.statement.reconciledAt} variant="success">Reconciled</Badge>
+      <Badge slot="badge" e:else variant="neutral">Open</Badge>
+      <ButtonLink slot="actions" href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
+      <Button
+        slot="actions"
+        e:if={!state.reconciliation.statement.reconciledAt}
+        variant="primary"
+        onclick={() => onMark(state)}
+      >Mark reconciled</Button>
+    </PageHeader>
 
-    <ReconcileSummary reconciliation={state.reconciliation} />
+    <Alert e:if={state.error !== ""} variant="danger" title="Not reconciled" description={state.error} />
+
+    <TableFrame>
+      <ReconcileSummary reconciliation={state.reconciliation} />
+    </TableFrame>
 
     <p e:if={state.reconciliation.statement.reconciledAt}>
       Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
       <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
     </p>
-    <div e:else>
-      <Button variant="primary" onclick={() => onMark(state)}>Mark reconciled</Button>
-    </div>
 
-    <Alert e:if={state.error !== ""} variant="danger" title="Not reconciled" description={state.error} />
-
-    <section class="stack is-md">
-      <h2>Transactions in the period</h2>
-      <TransactionList transactions={state.reconciliation.transactions} />
-    </section>
+    <TableFrame
+      id="transactions"
+      title="Transactions in the period"
+      total={data.total}
+      page={data.page}
+      pageSize={data.pageSize}
+      href={(page: number) => pageUrl(data, page)}
+      emptyTitle="No transactions in the period"
+    >
+      <TransactionList
+        transactions={data.transactions}
+        currency={state.reconciliation.account.currency}
+      />
+    </TableFrame>
   </div>
 </Statement>

@@ -64,9 +64,9 @@ export interface BankFeedsHooks {
 
   /**
    * Decides whether the current session may take the action. It returns
-   * `true` to allow. Any other answer refuses, and so does a throw. Every page and every `@rpc` function of the package calls it
-   * first with the action the function performs. With no `authorize`
-   * passed, they refuse.
+   * `true` to allow. Any other answer refuses, and so does a throw. Every
+   * page and every `@rpc` function of the package calls it first with the
+   * action the function performs. With no `authorize` passed, they refuse.
    */
   authorize?: (action: BankFeedsAction) => boolean | Promise<boolean>;
 }
@@ -95,36 +95,182 @@ export function bankFeedsOptions(): Required<BankFeedsOptions> {
   return options;
 }
 
-/** @server */
-export function bankFeedsHooks(): BankFeedsHooks {
-  return hooks;
-}
-
 /**
- * Throws unless the app's `authorize` hook returns `true` for the action.
- * No hook, `false`, no return value and any other value all refuse. The hook's answer is waited for, so a hook that reads
- * the user's roles from the database refuses before anything is loaded or
- * written.
+ * Throws a ForbiddenError unless the app's `authorize` hook returns `true`
+ * for the action. No hook, `false`, no return value and any other value all
+ * refuse, and an error the hook throws passes through unchanged. The hook's
+ * answer is waited for, so a hook that reads the user's roles from the
+ * database refuses before anything is loaded or written. The build sends
+ * each call to authorizeAsync and awaits it.
  *
  * @server
+ * @redirect to=authorizeAsync
  */
 export function authorize(action: BankFeedsAction): void {
-  if (settle(hooks.authorize?.(action)) !== true) {
-    throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
+  throw new Error("@elements/bank-feeds: authorize() is called through authorizeAsync().");
+}
+
+/** @server */
+export async function authorizeAsync(action: BankFeedsAction): Promise<void> {
+  if (!hooks.authorize) {
+    throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure().");
+  }
+
+  if ((await hooks.authorize(action)) !== true) {
+    throw new ForbiddenError();
   }
 }
 
 /**
- * Returns the value of a hook that may be async. The build awaits this
- * call, so the functions that call hooks are written like the rest of the
- * package, without `await`.
+ * Passes a posted transaction to the app's `onTransaction` hook and waits
+ * for it. The build sends each call to reportTransactionAsync.
  *
- * @redirect to=settleAsync
+ * @server
+ * @redirect to=reportTransactionAsync
  */
-export function settle<T>(value: T | Promise<T>): T {
-  return value as T;
+export function reportTransaction(transaction: BankTransaction, account: BankAccount): void {
+  throw new Error("@elements/bank-feeds: reportTransaction() is called through reportTransactionAsync().");
 }
 
-export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
-  return await value;
+/** @server */
+export async function reportTransactionAsync(transaction: BankTransaction, account: BankAccount): Promise<void> {
+  if (hooks.onTransaction) {
+    await hooks.onTransaction(transaction, account);
+  }
+}
+
+/**
+ * Passes a reported transaction that changed to the app's
+ * `onTransactionChanged` hook, with the row as it was reported, and waits
+ * for it. The build sends each call to reportTransactionChangedAsync.
+ *
+ * @server
+ * @redirect to=reportTransactionChangedAsync
+ */
+export function reportTransactionChanged(
+  transaction: BankTransaction,
+  previous: BankTransaction,
+  account: BankAccount,
+): void {
+  throw new Error(
+    "@elements/bank-feeds: reportTransactionChanged() is called through reportTransactionChangedAsync().",
+  );
+}
+
+/** @server */
+export async function reportTransactionChangedAsync(
+  transaction: BankTransaction,
+  previous: BankTransaction,
+  account: BankAccount,
+): Promise<void> {
+  if (hooks.onTransactionChanged) {
+    await hooks.onTransactionChanged(transaction, previous, account);
+  }
+}
+
+/**
+ * Passes a reported transaction its vendor removed to the app's
+ * `onTransactionRemoved` hook and waits for it. The build sends each call
+ * to reportTransactionRemovedAsync.
+ *
+ * @server
+ * @redirect to=reportTransactionRemovedAsync
+ */
+export function reportTransactionRemoved(transaction: BankTransaction, account: BankAccount): void {
+  throw new Error(
+    "@elements/bank-feeds: reportTransactionRemoved() is called through reportTransactionRemovedAsync().",
+  );
+}
+
+/** @server */
+export async function reportTransactionRemovedAsync(
+  transaction: BankTransaction,
+  account: BankAccount,
+): Promise<void> {
+  if (hooks.onTransactionRemoved) {
+    await hooks.onTransactionRemoved(transaction, account);
+  }
+}
+
+/**
+ * The balance in whole cents the app's `ledgerBalance` hook gives for a
+ * ledger account at the end of a day, or null when the app passed no hook.
+ * The build sends each call to ledgerBalanceAsync and awaits it.
+ *
+ * @server
+ * @redirect to=ledgerBalanceAsync
+ */
+export function ledgerBalance(ledgerAccountId: string, asOf: string): number | null {
+  throw new Error("@elements/bank-feeds: ledgerBalance() is called through ledgerBalanceAsync().");
+}
+
+/** @server */
+export async function ledgerBalanceAsync(ledgerAccountId: string, asOf: string): Promise<number | null> {
+  if (!hooks.ledgerBalance) {
+    return null;
+  }
+
+  return await hooks.ledgerBalance(ledgerAccountId, asOf);
+}
+
+/**
+ * The ledger accounts the app offers for a bank account, from its
+ * `ledgerAccounts` hook, or null when the app passed no hook. The build
+ * sends each call to ledgerAccountOptionsAsync and awaits it.
+ *
+ * @server
+ * @redirect to=ledgerAccountOptionsAsync
+ */
+export function ledgerAccountOptions(): LedgerAccountOption[] | null {
+  throw new Error("@elements/bank-feeds: ledgerAccountOptions() is called through ledgerAccountOptionsAsync().");
+}
+
+/** @server */
+export async function ledgerAccountOptionsAsync(): Promise<LedgerAccountOption[] | null> {
+  if (!hooks.ledgerAccounts) {
+    return null;
+  }
+
+  return await hooks.ledgerAccounts();
+}
+
+/**
+ * The id of the current user from the app's `currentUserId` hook, or null
+ * when the app passed no hook. The build sends each call to
+ * actingUserIdAsync and awaits it.
+ *
+ * @server
+ * @redirect to=actingUserIdAsync
+ */
+export function actingUserId(): string | null {
+  throw new Error("@elements/bank-feeds: actingUserId() is called through actingUserIdAsync().");
+}
+
+/** @server */
+export async function actingUserIdAsync(): Promise<string | null> {
+  if (!hooks.currentUserId) {
+    return null;
+  }
+
+  return (await hooks.currentUserId()) ?? null;
+}
+
+/**
+ * The name the app's `userName` hook gives a user, or "" when the app
+ * passed no hook. The build sends each call to userNameAsync and awaits it.
+ *
+ * @server
+ * @redirect to=userNameAsync
+ */
+export function userName(userId: string): string {
+  throw new Error("@elements/bank-feeds: userName() is called through userNameAsync().");
+}
+
+/** @server */
+export async function userNameAsync(userId: string): Promise<string> {
+  if (!hooks.userName) {
+    return "";
+  }
+
+  return await hooks.userName(userId);
 }

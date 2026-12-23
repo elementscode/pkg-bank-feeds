@@ -1,14 +1,20 @@
 import { Alert } from "@elements/ui/alert";
 import { Button, ButtonLink } from "@elements/ui/button";
+import { Card, CardContent } from "@elements/ui/card";
+import { DetailItem, DetailList } from "@elements/ui/detail-list";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
-import { Pagination } from "@elements/ui/pagination";
+import { PageHeader } from "@elements/ui/page-header";
+import { TableFrame } from "@elements/ui/table-frame";
+import { ToolbarForm } from "@elements/ui/toolbar";
 import {
   AccountSettingsForm,
   AccountSummary,
   LedgerAccountOption,
   accountLabel,
+  formatDay,
   formatMoney,
   toDollars,
 } from "../../models";
@@ -98,17 +104,34 @@ function onSaveSettings(state: AccountState) {
   },
 )>
   <div class="stack is-xl bank-feeds-account">
-    <header class="cluster">
-      <div class="stack is-xs">
-        <p class="eyebrow">{accountLabel(state.data.summary.account)} {state.data.summary.account.kind}</p>
-        <h1>{state.data.summary.account.name}</h1>
-        <p class="lede">Balance {formatMoney(state.data.summary.balanceCents)}</p>
-      </div>
-      <ButtonLink href={data.path}>All accounts</ButtonLink>
-      <ButtonLink href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
-    </header>
+    <PageHeader
+      label={`${accountLabel(state.data.summary.account)} ${state.data.summary.account.kind}`}
+      title={state.data.summary.account.name}
+      backHref={data.path}
+      backText="Bank accounts"
+    >
+      <ButtonLink slot="actions" href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
+    </PageHeader>
 
     <Alert e:if={state.error !== ""} variant="danger" title="That did not work" description={state.error} />
+
+    <Card>
+      <CardContent>
+        <DetailList>
+          <DetailItem
+            label="Balance"
+            value={formatMoney(state.data.summary.balanceCents, state.data.summary.account.currency)}
+            numeric
+          />
+          <DetailItem label="Transactions" value={state.data.summary.transactions} />
+          <DetailItem
+            label="Last import"
+            value={state.data.summary.lastImportAt ? formatDay(state.data.summary.lastImportAt) : null}
+            unknownLabel="No import yet"
+          />
+        </DetailList>
+      </CardContent>
+    </Card>
 
     <section class="stack is-md">
       <h2>Import a CSV file</h2>
@@ -119,22 +142,28 @@ function onSaveSettings(state: AccountState) {
       />
     </section>
 
-    <section e:if={state.data.duplicates.length > 0} class="stack is-md">
-      <h2>Possible duplicates</h2>
-      <p>Each row below has the same date and amount as a transaction from another source. It is not added until you decide.</p>
-      <DuplicateList duplicates={state.data.duplicates} onDecide={(id, same) => onDecide(state, id, same)} />
-    </section>
+    <TableFrame
+      e:if={state.data.duplicates.length > 0}
+      title="Possible duplicates"
+      description="Each row below has the same date and amount as a transaction from another source. It is not added until you decide."
+    >
+      <DuplicateList
+        duplicates={state.data.duplicates}
+        currency={state.data.summary.account.currency}
+        onDecide={(id, same) => onDecide(state, id, same)}
+      />
+    </TableFrame>
 
-    <section class="stack is-md">
-      <h2>Opening balance</h2>
-
-      <form class="cluster" onsubmit={() => onSaveSettings(state)}>
-        <Field label="Opening balance" description="A balance owed on a card is negative.">
-          <Input value={state.form.openingBalance} inputmode="decimal" />
-        </Field>
-        <Field label="At the start of" description="Transactions from this day on are counted.">
-          <Input type="date" value={state.form.openingBalanceOn} />
-        </Field>
+    <form onsubmit={() => onSaveSettings(state)}>
+      <FormSection title="Opening balance">
+        <FormRow>
+          <Field label="Opening balance" description="A balance owed on a card is negative.">
+            <Input value={state.form.openingBalance} inputmode="decimal" />
+          </Field>
+          <Field label="At the start of" description="Transactions from this day on are counted.">
+            <Input type="date" value={state.form.openingBalanceOn} />
+          </Field>
+        </FormRow>
         <Field label="Ledger account" description="The ledger account compared when reconciling.">
           <NativeSelect
             e:if={state.data.ledgerAccounts}
@@ -143,27 +172,37 @@ function onSaveSettings(state: AccountState) {
           />
           <Input e:else value={state.form.ledgerAccountId} />
         </Field>
+      </FormSection>
+      <FormFooter>
         <Button type="submit">Save</Button>
-      </form>
-    </section>
+      </FormFooter>
+    </form>
 
-    <section id="transactions" class="stack is-md">
-      <h2>Transactions</h2>
+    <TableFrame
+      id="transactions"
+      title="Transactions"
+      total={state.data.total}
+      page={state.data.page}
+      pageSize={state.data.pageSize}
+      href={(page: number) => pageUrl(state.data, page)}
+      filtered={state.data.text !== ""}
+      emptyTitle="No transactions yet"
+      filteredTitle="No transactions match the search"
+    >
+      <ToolbarForm
+        slot="toolbar"
+        action={`${accountUrl(state.data)}#transactions`}
+        label="Search the transactions"
+        summary={count(state.data.total)}
+      >
+        <Input slot="search" name="q" type="search" value={state.data.text} aria-label="Search" />
+        <Button slot="actions" type="submit" variant="outline">Filter</Button>
+      </ToolbarForm>
 
-      <form class="bank-feeds-search" method="get" action={`${accountUrl(state.data)}#transactions`}>
-        <Field label="Search" reserveError={false}>
-          <Input name="q" type="search" value={state.data.text} />
-        </Field>
-        <Button type="submit" variant="outline">Filter</Button>
-      </form>
-
-      <TransactionList transactions={state.data.transactions} />
-
-      <div class="cluster justify-between">
-        <p>{count(state.data.total)}</p>
-        <Pagination e:if={state.data.pages > 1} page={state.data.page} total={state.data.pages}
-                    href={(page: number) => pageUrl(state.data, page)} />
-      </div>
-    </section>
+      <TransactionList
+        transactions={state.data.transactions}
+        currency={state.data.summary.account.currency}
+      />
+    </TableFrame>
   </div>
 </Account>

@@ -87,6 +87,13 @@ transaction row too.
 | `userName` | `(userId: string) => string \| Promise<string>` | By the statement page, with `reconciledByUserId`, to show who reconciled the statement. |
 | `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | First, by every page's `load` function and every `@rpc` function, with the action that function performs. It returns `true` to allow. A hook that returns `false`, returns nothing or throws refuses. With no `authorize` hook every `load` function and every `@rpc` function throws `ForbiddenError`. |
 
+The package waits for every hook, so a hook can be `async` and read the app's
+database. `authorize` in `src/configure.ts` carries the build tag
+`@redirect to=authorizeAsync`, and the build awaits `authorizeAsync` at each
+call. `authorizeAsync` throws `ForbiddenError` unless the hook's answer is
+`true`. Each other hook is called the same way, through a function in
+`src/configure.ts` with a `@redirect` build tag.
+
 ## Actions
 
 `BankFeedsAction` is an enum exported from `@elements/bank-feeds` and
@@ -110,25 +117,31 @@ All carry the `@server` build tag and are exported from `@elements/bank-feeds`.
 
 | Function | Does |
 |---|---|
-| `upsertAccount(account: NewBankAccount): BankAccount` | Adds an account or changes the stored one. An account with a vendor and vendorId takes over a stored account that has the same mask and kind and no vendor. |
+| `upsertAccount(account: NewBankAccount): BankAccount` | Adds an account or changes the stored one. An account with a vendor and vendorId takes over a stored account that has the same mask and kind and no vendor, when the two name the same bank or one of them names no bank. The bank's name is compared without case. |
 | `listAccounts(): BankAccount[]` | Every account. |
 | `findAccount(id: string): BankAccount` | The account with an id. |
 | `accountSummaries(): AccountSummary[]` | Every account with its balance, its number of transactions and the time of its last import. |
+| `accountSummary(accountId: string): AccountSummary` | One account with the same three values. It throws `NotFoundError` when no account has the id. |
+| `pageAccountSummaries(page?: number): AccountPage` | One page of the accounts, `PAGE_SIZE` (50) at most, in the order of their names, with `total`, `page` and `pageSize`. |
 | `accountBalance(accountId: string, asOf?: string): number` | The opening balance plus the posted transactions from `openingBalanceOn` through `asOf`. |
 | `recordTransactions(accountId: string, rows: NewBankTransaction[]): RecordResult` | Stores rows by `(accountId, vendor, vendorId)` or `(accountId, fingerprint)`, calls the hooks, and holds a new posted row as a possible duplicate when it matches a transaction from another source. CSV import and vendor packages call this function. |
 | `removeTransaction(vendor: string, vendorId: string): number` | Deletes the transaction a vendor removed and returns the number of rows deleted. |
 | `listTransactions(filter?: TransactionFilter): BankTransaction[]` | Transactions by account, date range, vendor and pending state, newest first. `vendor: null` gives the rows read from CSV files. |
-| `pageTransactions(accountId: string, text?: string, page?: number): TransactionPage` | One page of an account's transactions, `PAGE_SIZE` (50) at most, newest first, in the order of `listTransactions`. `text` keeps the transactions whose description contains the text. The result has the transactions, `total` (the count of every transaction that matches), `page` and `pages`. The account page reads `q` and `page` from its query and shows this page with the `Pagination` template of `@elements/ui`. |
+| `pageTransactions(accountId: string, text?: string, page?: number, period?: TransactionPeriod \| null): TransactionPage` | One page of an account's transactions, `PAGE_SIZE` (50) at most, newest first, in the order of `listTransactions`. `text` keeps the transactions whose description contains the text. `period` (`{ from, to }`) keeps the posted transactions from the day `from` through the day `to`. The result has the transactions, `total` (the count of every transaction that matches), `page`, `pages` and `pageSize`. The account page reads `q` and `page` from its query, and the statement page passes the statement's period. |
 | `importCsv(accountId: string, file: Uint8Array \| string): CsvImportResult` | Imports a bank's CSV download. Returns the rows added, the rows skipped as already imported, and the possible duplicates. |
 | `listPossibleDuplicates(accountId: string): PossibleDuplicate[]` | The held rows that wait for a person. |
 | `confirmDuplicate(id: string, decidedByUserId?: string \| null): void` | The held row is the same transaction as the one it matched. The row is not stored as a transaction. |
 | `rejectDuplicate(id: string, decidedByUserId?: string \| null): void` | The held row is a different transaction. The row is stored and reported to `onTransaction`. |
 | `addStatement(statement: NewStatement): Statement` | Adds or changes the statement for an account and period end. |
-| `listStatements(): StatementSummary[]` | Every statement with its account. |
+| `listStatements(): StatementSummary[]` | Every statement with its account, the latest period first. |
+| `pageStatements(page?: number): StatementPage` | One page of the statements with their accounts, `PAGE_SIZE` (50) at most, the latest period first, with `total`, `page` and `pageSize`. |
 | `findStatement(id: string): Statement` | The statement with an id. |
-| `reconcile(statementId: string): Reconciliation` | The statement's ending balance, the bank-feed balance, the ledger balance from the hook, each difference, and the transactions in the period. |
-| `markReconciled(statementId: string, reconciledByUserId?: string \| null): Statement` | Records the id of the user who reconciled the statement and when. It throws while a difference is not zero. |
-| `exportMonthCsv(accountId: string, month: string): string` | The stored transactions of a month (`"2026-11"`) as CSV text. The columns are `postedOn`, `description`, `amount`, `status`, `vendor`, `vendorId`, `fingerprint` and `raw`. |
+| `reconcile(statementId: string): Reconciliation` | The statement's ending balance, the bank-feed balance, the ledger balance from the hook and each difference. `pageTransactions` with the statement's period reads the transactions in the period. |
+| `markReconciled(statementId: string, reconciledByUserId?: string \| null): Statement` | Records the id of the user who reconciled the statement and when. It throws while a difference is not zero. It locks the statement's row in one `db.tx()` while it compares the balances. |
+
+`formatMoney(cents, currency?)` in `@elements/bank-feeds/models` writes an
+amount in accounting notation in the currency with that ISO 4217 code, and in
+US dollars when no code is passed. Every page passes the account's `currency`.
 
 ## CSV import
 
@@ -165,8 +178,21 @@ draws the template inside its own layout.
 
 The links in the pages are `path`, `path` + `/accounts/:id`, `path` +
 `/reconcile` and `path` + `/reconcile/:statementId`, so the app routes the
-four pages at those paths. Every data type has a `title` for the app's
-`<title>` and the `path` option.
+four pages at those paths. Every data type has a `title` and the `path`
+option. The `accounts` and `reconcile` pages draw `title` as their `<h1>`, so
+an app that names a page in its menu sets `title` to that name before it
+passes the data to the template. The `account` page's `<h1>` is the account's
+name and the `statement` page's `<h1>` is the statement's period.
+
+Each list is read one page at a time, with the page number in the query:
+`?page=2` on the `accounts` and `reconcile` pages, `?q=rent&page=2` for the
+transactions of the `account` page, and `?page=2` for the transactions in the
+period on the `statement` page. An account id that no account has is a
+`NotFoundError`, which the app answers with a 404.
+
+The pages are drawn with the page templates of `@elements/ui`: `PageHeader`,
+`TableFrame`, `ToolbarForm`, `FormSection` and `DetailList`. The package has
+no stylesheet.
 
 The app imports `load` and the data type from
 `@elements/bank-feeds/pages/<folder>` and the template from

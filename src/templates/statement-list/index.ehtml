@@ -1,4 +1,3 @@
-import "../account-list/style.css";
 import { Badge } from "@elements/ui/badge";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
 import { StatementSummary, formatDay, formatMoney } from "../../models";
@@ -30,7 +29,7 @@ import { StatementSummary, formatDay, formatMoney } from "../../models";
             </a>
           </TableCell>
           <TableCell>{each.account.name}</TableCell>
-          <TableCell align="end">{formatMoney(each.statement.endingBalanceCents)}</TableCell>
+          <TableCell align="end">{formatMoney(each.statement.endingBalanceCents, each.account.currency)}</TableCell>
           <TableCell>
             <Badge e:if={each.statement.reconciledAt} variant="success">
               Reconciled {formatDay(each.statement.reconciledAt)}

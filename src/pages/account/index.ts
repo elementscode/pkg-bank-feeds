@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { authorize, bankFeedsOptions } from "../../configure";
+import { authorize, bankFeedsOptions, ledgerAccountOptions } from "../../configure";
 import {
   AccountSummary,
   BankFeedsAction,
@@ -8,7 +8,7 @@ import {
   LedgerAccountOption,
   PossibleDuplicate,
 } from "../../models";
-import { accountSummaries, ledgerAccountOptions, listPossibleDuplicates, pageTransactions } from "../../services";
+import { accountSummary, listPossibleDuplicates, pageTransactions } from "../../services";
 
 /** What one account's page draws. */
 export interface AccountData {
@@ -29,6 +29,9 @@ export interface AccountData {
   total: number;
   page: number;
   pages: number;
+
+  /** The most transactions a page holds. */
+  pageSize: number;
   duplicates: PossibleDuplicate[];
 
   /**
@@ -46,7 +49,8 @@ export interface AccountData {
  * The data of one account's page. `results` is what the last CSV drop did,
  * and is empty when the page is first opened. The page's rpc functions
  * return it after a write, with the first page of every transaction. `text`
- * is the search and `page` is the page of the transactions.
+ * is the search and `page` is the page of the transactions. Throws a
+ * NotFoundError when no account has the id.
  *
  * @server
  */
@@ -56,11 +60,7 @@ export function accountData(
   text: string = "",
   page: number = 1,
 ): AccountData {
-  const summary = accountSummaries().find((each: AccountSummary) => each.account.id === accountId);
-
-  if (!summary) {
-    throw new Error("No bank account has that id.");
-  }
+  const summary = accountSummary(accountId);
 
   return {
     title: summary.account.name,

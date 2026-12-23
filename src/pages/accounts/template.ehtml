@@ -1,15 +1,18 @@
 import { Alert } from "@elements/ui/alert";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
-import { AccountForm, AccountSummary, BankAccountKind } from "../../models";
+import { PageHeader } from "@elements/ui/page-header";
+import { TableFrame } from "@elements/ui/table-frame";
+import { AccountForm, BankAccountKind } from "../../models";
 import { addAccount } from "../../rpc";
 import type { AccountsData } from "./index";
 import { AccountList } from "../../templates/account-list";
 
 interface AccountsState {
-  accounts: AccountSummary[];
+  data: AccountsData;
   form: AccountForm;
   error: string;
 }
@@ -22,7 +25,7 @@ function onAdd(state: AccountsState) {
   state.error = "";
 
   try {
-    state.accounts = addAccount(state.form).accounts;
+    state.data = addAccount(state.form);
     state.form = emptyForm();
   }
   catch (err) {
@@ -31,44 +34,47 @@ function onAdd(state: AccountsState) {
 }
 
 /**
- * The whole accounts page: every bank account with its balance and last
- * import, and the form that adds an account. `data` is what the page's
- * `load` returns.
+ * The whole accounts page: one page of the bank accounts with their
+ * balances and last imports, and the form that adds an account. `data` is
+ * what the page's `load` returns.
  */
 <Accounts (
   data: AccountsData,
   private state: AccountsState = {
-    accounts: data.accounts,
+    data,
     form: emptyForm(),
     error: "",
   },
 )>
   <div class="stack is-xl bank-feeds-accounts">
-    <header class="cluster">
-      <div class="stack is-xs">
-        <p class="eyebrow">Bank</p>
-        <h1>{data.title}</h1>
-      </div>
-      <ButtonLink href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
-    </header>
+    <PageHeader label="Bank" title={data.title}>
+      <ButtonLink slot="actions" href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
+    </PageHeader>
 
-    <AccountList accounts={state.accounts} path={data.path} />
+    <TableFrame
+      total={state.data.total}
+      page={state.data.page}
+      pageSize={state.data.pageSize}
+      href={(page: number) => `${data.path}?page=${page}`}
+      emptyTitle="No bank account yet"
+      emptyDescription="Add one below, then drop its CSV files on its page."
+    >
+      <AccountList accounts={state.data.accounts} path={data.path} />
+    </TableFrame>
 
-    <p e:if={state.accounts.length === 0}>No bank account yet. Add one below, then drop its CSV files on its page.</p>
-
-    <section class="stack is-md">
-      <h2>Add an account</h2>
-
-      <form class="cluster" onsubmit={() => onAdd(state)}>
+    <form onsubmit={() => onAdd(state)}>
+      <FormSection title="Add an account">
         <Field label="Name">
           <Input value={state.form.name} required />
         </Field>
-        <Field label="Bank">
-          <Input value={state.form.institution} />
-        </Field>
-        <Field label="Last four digits">
-          <Input value={state.form.mask} maxlength={4} inputmode="numeric" />
-        </Field>
+        <FormRow>
+          <Field label="Bank">
+            <Input value={state.form.institution} />
+          </Field>
+          <Field label="Last four digits">
+            <Input value={state.form.mask} maxlength={4} inputmode="numeric" />
+          </Field>
+        </FormRow>
         <Field label="Kind">
           <NativeSelect value={state.form.kind}>
             <option value={BankAccountKind.Checking}>Checking</option>
@@ -76,10 +82,12 @@ function onAdd(state: AccountsState) {
             <option value={BankAccountKind.Card}>Card</option>
           </NativeSelect>
         </Field>
+      </FormSection>
+      <FormFooter>
         <Button type="submit" variant="primary">Add account</Button>
-      </form>
+      </FormFooter>
+    </form>
 
-      <Alert e:if={state.error !== ""} variant="danger" title="The account was not added" description={state.error} />
-    </section>
+    <Alert e:if={state.error !== ""} variant="danger" title="The account was not added" description={state.error} />
   </div>
 </Accounts>

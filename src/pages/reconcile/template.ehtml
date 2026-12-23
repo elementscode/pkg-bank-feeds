@@ -1,15 +1,18 @@
 import { Alert } from "@elements/ui/alert";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
-import { BankAccount, StatementForm, StatementSummary } from "../../models";
+import { PageHeader } from "@elements/ui/page-header";
+import { TableFrame } from "@elements/ui/table-frame";
+import { BankAccount, StatementForm } from "../../models";
 import { saveStatement } from "../../rpc";
 import type { ReconcileData } from "./index";
 import { StatementList } from "../../templates/statement-list";
 
 interface ReconcileState {
-  statements: StatementSummary[];
+  data: ReconcileData;
   form: StatementForm;
   error: string;
 }
@@ -23,12 +26,12 @@ function emptyForm(accounts: BankAccount[]): StatementForm {
   };
 }
 
-function onSave(state: ReconcileState, accounts: BankAccount[]) {
+function onSave(state: ReconcileState) {
   state.error = "";
 
   try {
-    state.statements = saveStatement(state.form).statements;
-    state.form = { ...emptyForm(accounts), accountId: state.form.accountId };
+    state.data = saveStatement(state.form);
+    state.form = { ...emptyForm(state.data.accounts), accountId: state.form.accountId };
   }
   catch (err) {
     state.error = (err as Error).message;
@@ -36,54 +39,59 @@ function onSave(state: ReconcileState, accounts: BankAccount[]) {
 }
 
 /**
- * The whole reconcile page: every statement with its status, and the form
- * that adds a statement's period and ending balance. `data` is what the
- * page's `load` returns.
+ * The whole reconcile page: one page of the statements with their status,
+ * and the form that adds a statement's period and ending balance. `data` is
+ * what the page's `load` returns.
  */
 <Reconcile (
   data: ReconcileData,
   private state: ReconcileState = {
-    statements: data.statements,
+    data,
     form: emptyForm(data.accounts),
     error: "",
   },
 )>
   <div class="stack is-xl bank-feeds-reconcile">
-    <header class="cluster">
-      <div class="stack is-xs">
-        <p class="eyebrow">Bank</p>
-        <h1>Reconcile</h1>
-      </div>
-      <ButtonLink href={data.path}>All accounts</ButtonLink>
-    </header>
+    <PageHeader label="Bank" title={data.title}>
+      <ButtonLink slot="actions" href={data.path}>All accounts</ButtonLink>
+    </PageHeader>
 
-    <StatementList statements={state.statements} path={data.path} />
+    <TableFrame
+      total={state.data.total}
+      page={state.data.page}
+      pageSize={state.data.pageSize}
+      href={(page: number) => `${data.path}/reconcile?page=${page}`}
+      emptyTitle="No statement yet"
+      emptyDescription="Add the period and ending balance printed on a bank statement."
+    >
+      <StatementList statements={state.data.statements} path={data.path} />
+    </TableFrame>
 
-    <p e:if={state.statements.length === 0}>No statement yet. Add the period and ending balance printed on a bank statement.</p>
-
-    <section class="stack is-md">
-      <h2>Add a statement</h2>
-
-      <form class="cluster" onsubmit={() => onSave(state, data.accounts)}>
+    <form onsubmit={() => onSave(state)}>
+      <FormSection title="Add a statement">
         <Field label="Account">
           <NativeSelect
             value={state.form.accountId}
             options={data.accounts.map((account) => ({ value: account.id, label: account.name }))}
           />
         </Field>
-        <Field label="Period start">
-          <Input type="date" value={state.form.periodStartsOn} required />
-        </Field>
-        <Field label="Period end">
-          <Input type="date" value={state.form.periodEndsOn} required />
-        </Field>
+        <FormRow>
+          <Field label="Period start">
+            <Input type="date" value={state.form.periodStartsOn} required />
+          </Field>
+          <Field label="Period end">
+            <Input type="date" value={state.form.periodEndsOn} required />
+          </Field>
+        </FormRow>
         <Field label="Ending balance">
           <Input value={state.form.endingBalance} inputmode="decimal" required />
         </Field>
+      </FormSection>
+      <FormFooter>
         <Button type="submit" variant="primary">Add statement</Button>
-      </form>
+      </FormFooter>
+    </form>
 
-      <Alert e:if={state.error !== ""} variant="danger" title="The statement was not added" description={state.error} />
-    </section>
+    <Alert e:if={state.error !== ""} variant="danger" title="The statement was not added" description={state.error} />
   </div>
 </Reconcile>
