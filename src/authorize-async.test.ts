@@ -1,0 +1,91 @@
+import { Request, Response, test, equal } from "@elements/app";
+import { configure } from "./configure";
+import { BankAccountKind } from "./models";
+import loadAccount from "./pages/account";
+import loadAccounts from "./pages/accounts";
+import loadReconcile from "./pages/reconcile";
+import loadStatement from "./pages/statement";
+import {
+  addAccount,
+  decideDuplicate,
+  importCsvFiles,
+  markStatementReconciled,
+  saveAccountSettings,
+  saveStatement,
+} from "./rpc";
+import { listAccounts, listStatements, upsertAccount } from "./services";
+
+const NO_ID = "00000000-0000-4000-8000-000000000000";
+
+const REQ = { params: { id: NO_ID, statementId: NO_ID }, query: {} } as unknown as Request;
+const RES = {} as Response;
+
+const REFUSED = "refused after a wait";
+
+/** The message of what the call throws, or "" when it throws nothing. */
+async function thrown(call: () => unknown): Promise<string> {
+  try {
+    await call();
+  } catch (error) {
+    return (error as Error).message;
+  }
+
+  return "";
+}
+
+/* The tests are nested in one block so they run one after another: they
+   share the hooks that configure() sets. */
+test("an async authorize hook", () => {
+  test("a hook that refuses after a wait refuses every page and every rpc function, and nothing is written", async () => {
+    const account = upsertAccount({ name: "Checking", institution: null, mask: null, kind: BankAccountKind.Checking });
+
+    // A hook that reads the user's roles from the database answers late.
+    configure({}, {
+      authorize: async () => {
+        await Promise.resolve();
+
+        throw new Error(REFUSED);
+      },
+    });
+
+    equal(await thrown(() => loadAccounts(REQ, RES)), REFUSED);
+    equal(await thrown(() => loadAccount(REQ, RES)), REFUSED);
+    equal(await thrown(() => loadReconcile(REQ, RES)), REFUSED);
+    equal(await thrown(() => loadStatement(REQ, RES)), REFUSED);
+
+    equal(await thrown(() => importCsvFiles(account.id, [])), REFUSED);
+    equal(await thrown(() => decideDuplicate(account.id, NO_ID, true)), REFUSED);
+
+    equal(
+      await thrown(() => addAccount({ name: "Savings", institution: "", mask: "", kind: BankAccountKind.Savings })),
+      REFUSED,
+    );
+
+    equal(
+      await thrown(() => {
+        return saveAccountSettings(account.id, { openingBalance: "100.00", openingBalanceOn: "", ledgerAccountId: "" });
+      }),
+      REFUSED,
+    );
+
+    equal(
+      await thrown(() => {
+        return saveStatement({
+          accountId: account.id,
+          periodStartsOn: "2026-12-01",
+          periodEndsOn: "2026-12-31",
+          endingBalance: "100.00",
+        });
+      }),
+      REFUSED,
+    );
+
+    equal(await thrown(() => markStatementReconciled(NO_ID)), REFUSED);
+
+    const accounts = listAccounts();
+
+    equal(accounts.map((each) => each.name), ["Checking"]);
+    equal(accounts[0].openingBalanceCents, 0);
+    equal(listStatements().length, 0);
+  });
+});

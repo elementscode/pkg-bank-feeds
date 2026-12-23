@@ -102,7 +102,9 @@ export function bankFeedsHooks(): BankFeedsHooks {
 
 /**
  * Throws unless the app's `authorize` hook allows the current session to
- * take the action.
+ * take the action. The hook's answer is waited for, so a hook that reads
+ * the user's roles from the database refuses before anything is loaded or
+ * written.
  *
  * @server
  */
@@ -111,7 +113,7 @@ export function authorize(action: BankFeedsAction): void {
     throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure() to allow access.");
   }
 
-  hooks.authorize(action);
+  settle(hooks.authorize(action));
 }
 
 /**
