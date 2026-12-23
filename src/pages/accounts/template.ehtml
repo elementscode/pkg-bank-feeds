@@ -1,4 +1,5 @@
-import { Alert } from "@elements/ui/alert";
+import "../../style.css";
+import { flush } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
@@ -15,28 +16,50 @@ interface AccountsState {
   data: AccountsData;
   form: AccountForm;
   error: string;
+
+  /** True while the add is running. A second press then does nothing. */
+  busy: boolean;
 }
+
+/* The id of the list, which a page link ends at. */
+const LIST_ID = "bank-feeds-list";
 
 function emptyForm(): AccountForm {
   return { name: "", institution: "", mask: "", kind: BankAccountKind.Checking };
 }
 
+/* Adds the account. The form is emptied and the keyboard goes to its first
+   field, ready for the next account. */
 function onAdd(state: AccountsState) {
+  if (state.busy) {
+    return;
+  }
+
+  state.busy = true;
   state.error = "";
 
   try {
     state.data = addAccount(state.form);
     state.form = emptyForm();
+    state.busy = false;
+
+    flush();
+    document.querySelector<HTMLElement>(".bank-feeds-accounts [data-bank-feeds-form] input")?.focus({ preventScroll: true });
+
+    return;
   }
   catch (err) {
     state.error = (err as Error).message;
   }
+
+  state.busy = false;
 }
 
 /**
- * The whole accounts page: one page of the bank accounts with their
- * balances and last imports, and the form that adds an account. `data` is
- * what the page's `load` returns.
+ * The whole accounts page: the form that adds an account, and one page of
+ * the bank accounts with their balances and last imports. The form is over
+ * the list, so an added account moves neither the form nor its button.
+ * `data` is what the page's `load` returns.
  */
 <Accounts (
   data: AccountsData,
@@ -44,6 +67,7 @@ function onAdd(state: AccountsState) {
     data,
     form: emptyForm(),
     error: "",
+    busy: false,
   },
 )>
   <div class="stack is-xl bank-feeds-accounts">
@@ -51,18 +75,7 @@ function onAdd(state: AccountsState) {
       <ButtonLink slot="actions" href={`${data.path}/reconcile`}>Reconcile</ButtonLink>
     </PageHeader>
 
-    <TableFrame
-      total={state.data.total}
-      page={state.data.page}
-      pageSize={state.data.pageSize}
-      href={(page: number) => `${data.path}?page=${page}`}
-      emptyTitle="No bank account yet"
-      emptyDescription="Add one below, then drop its CSV files on its page."
-    >
-      <AccountList accounts={state.data.accounts} path={data.path} />
-    </TableFrame>
-
-    <form onsubmit={() => onAdd(state)}>
+    <form data-bank-feeds-form onsubmit={() => onAdd(state)}>
       <FormSection title="Add an account">
         <Field label="Name">
           <Input value={state.form.name} required />
@@ -82,12 +95,25 @@ function onAdd(state: AccountsState) {
             <option value={BankAccountKind.Card}>Card</option>
           </NativeSelect>
         </Field>
+
+        <p class="bank-feeds-error" role="alert">{state.error}</p>
       </FormSection>
       <FormFooter>
-        <Button type="submit" variant="primary">Add account</Button>
+        <Button type="submit" variant="primary" loading={state.busy}>Add account</Button>
       </FormFooter>
     </form>
 
-    <Alert e:if={state.error !== ""} variant="danger" title="The account was not added" description={state.error} />
+    <TableFrame
+      id={LIST_ID}
+      class="bank-feeds-list"
+      total={state.data.total}
+      page={state.data.page}
+      pageSize={state.data.pageSize}
+      href={(page: number) => `${data.path}?page=${page}#${LIST_ID}`}
+      emptyTitle="No bank account yet"
+      emptyDescription="Add one above, then drop its CSV files on its page."
+    >
+      <AccountList accounts={state.data.accounts} path={data.path} />
+    </TableFrame>
   </div>
 </Accounts>

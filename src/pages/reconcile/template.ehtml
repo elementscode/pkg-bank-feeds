@@ -1,4 +1,5 @@
-import { Alert } from "@elements/ui/alert";
+import "../../style.css";
+import { flush } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
@@ -15,7 +16,13 @@ interface ReconcileState {
   data: ReconcileData;
   form: StatementForm;
   error: string;
+
+  /** True while the add is running. A second press then does nothing. */
+  busy: boolean;
 }
+
+/* The id of the list, which a page link ends at. */
+const LIST_ID = "bank-feeds-list";
 
 function emptyForm(accounts: BankAccount[]): StatementForm {
   return {
@@ -26,22 +33,38 @@ function emptyForm(accounts: BankAccount[]): StatementForm {
   };
 }
 
+/* Adds the statement. The form keeps its account and the keyboard goes to
+   its first field, ready for the next statement. */
 function onSave(state: ReconcileState) {
+  if (state.busy) {
+    return;
+  }
+
+  state.busy = true;
   state.error = "";
 
   try {
     state.data = saveStatement(state.form);
     state.form = { ...emptyForm(state.data.accounts), accountId: state.form.accountId };
+    state.busy = false;
+
+    flush();
+    document.querySelector<HTMLElement>(".bank-feeds-reconcile [data-bank-feeds-form] select")?.focus({ preventScroll: true });
+
+    return;
   }
   catch (err) {
     state.error = (err as Error).message;
   }
+
+  state.busy = false;
 }
 
 /**
- * The whole reconcile page: one page of the statements with their status,
- * and the form that adds a statement's period and ending balance. `data` is
- * what the page's `load` returns.
+ * The whole reconcile page: the form that adds a statement's period and
+ * ending balance, and one page of the statements with their status. The
+ * form is over the list, so an added statement moves neither the form nor
+ * its button. `data` is what the page's `load` returns.
  */
 <Reconcile (
   data: ReconcileData,
@@ -49,6 +72,7 @@ function onSave(state: ReconcileState) {
     data,
     form: emptyForm(data.accounts),
     error: "",
+    busy: false,
   },
 )>
   <div class="stack is-xl bank-feeds-reconcile">
@@ -56,18 +80,7 @@ function onSave(state: ReconcileState) {
       <ButtonLink slot="actions" href={data.path}>All accounts</ButtonLink>
     </PageHeader>
 
-    <TableFrame
-      total={state.data.total}
-      page={state.data.page}
-      pageSize={state.data.pageSize}
-      href={(page: number) => `${data.path}/reconcile?page=${page}`}
-      emptyTitle="No statement yet"
-      emptyDescription="Add the period and ending balance printed on a bank statement."
-    >
-      <StatementList statements={state.data.statements} path={data.path} />
-    </TableFrame>
-
-    <form onsubmit={() => onSave(state)}>
+    <form data-bank-feeds-form onsubmit={() => onSave(state)}>
       <FormSection title="Add a statement">
         <Field label="Account">
           <NativeSelect
@@ -86,12 +99,25 @@ function onSave(state: ReconcileState) {
         <Field label="Ending balance">
           <Input value={state.form.endingBalance} inputmode="decimal" required />
         </Field>
+
+        <p class="bank-feeds-error" role="alert">{state.error}</p>
       </FormSection>
       <FormFooter>
-        <Button type="submit" variant="primary">Add statement</Button>
+        <Button type="submit" variant="primary" loading={state.busy}>Add statement</Button>
       </FormFooter>
     </form>
 
-    <Alert e:if={state.error !== ""} variant="danger" title="The statement was not added" description={state.error} />
+    <TableFrame
+      id={LIST_ID}
+      class="bank-feeds-list"
+      total={state.data.total}
+      page={state.data.page}
+      pageSize={state.data.pageSize}
+      href={(page: number) => `${data.path}/reconcile?page=${page}#${LIST_ID}`}
+      emptyTitle="No statement yet"
+      emptyDescription="Add the period and ending balance printed on a bank statement."
+    >
+      <StatementList statements={state.data.statements} path={data.path} />
+    </TableFrame>
   </div>
 </Reconcile>

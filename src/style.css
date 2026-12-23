@@ -1,0 +1,77 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
+@layer templates {
+  /* The line a refused write is explained on. It keeps its height while
+     empty, so a message moves no field and no button. On a narrow screen a
+     message runs to two lines, so two are kept. */
+  .bank-feeds-error {
+    min-height: calc(var(--text-sm) * var(--leading-snug));
+    margin: 0;
+    color: var(--danger-ink);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  @media (max-width: 40rem) {
+    .bank-feeds-error {
+      min-height: calc(2 * var(--text-sm) * var(--leading-snug));
+    }
+  }
+
+  /* In the foot of a table the message starts where the rows start. */
+  .bank-feeds-error.is-foot {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  /* What an action did, and in the same place the reason it was refused:
+     what the last drop of files did, or when a statement was reconciled.
+     Both are in one cell that is always there, so neither moves what is
+     under it. */
+  .bank-feeds-outcome {
+    display: grid;
+    min-height: calc(var(--text-sm) * var(--leading-snug));
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .bank-feeds-outcome > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+  }
+
+  .bank-feeds-outcome :is(p, ul, li) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .bank-feeds-outcome > [data-hidden] {
+    visibility: hidden;
+  }
+
+  @media (max-width: 40rem) {
+    .bank-feeds-outcome {
+      min-height: calc(2 * var(--text-sm) * var(--leading-snug));
+    }
+
+    .bank-feeds-outcome.is-csv {
+      min-height: calc(3 * var(--text-sm) * var(--leading-snug));
+    }
+  }
+
+  /* A file is imported the moment it is dropped and its result is written
+     under the drop area, so the drop area does not list it as well. A
+     refused file is still listed, with the reason. */
+  .bank-feeds-csv-drop .file-upload-list[data-type="accepted"],
+  .bank-feeds-csv-drop .file-upload:not([data-invalid]) > .file-upload-header {
+    display: none;
+  }
+
+  /* The form of a list page and the list itself. A page link ends at the
+     list, and the browser opens the page with the list's top in view. */
+  .bank-feeds-list {
+    scroll-margin-top: var(--space-4);
+  }
+}
