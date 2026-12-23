@@ -8,6 +8,7 @@ import { TransactionList } from "../../templates/transaction-list";
 
 interface StatementState {
   reconciliation: Reconciliation;
+  reconciledByName: string;
   error: string;
 }
 
@@ -15,7 +16,10 @@ function onMark(state: StatementState) {
   state.error = "";
 
   try {
-    state.reconciliation = markStatementReconciled(state.reconciliation.statement.id).reconciliation;
+    const fresh = markStatementReconciled(state.reconciliation.statement.id);
+
+    state.reconciliation = fresh.reconciliation;
+    state.reconciledByName = fresh.reconciledByName;
   }
   catch (err) {
     state.error = (err as Error).message;
@@ -32,6 +36,7 @@ function onMark(state: StatementState) {
   data: StatementData,
   private state: StatementState = {
     reconciliation: data.reconciliation,
+    reconciledByName: data.reconciledByName,
     error: "",
   },
 )>
@@ -39,7 +44,7 @@ function onMark(state: StatementState) {
     <header class="cluster">
       <div class="stack is-xs">
         <p class="eyebrow">Reconcile {state.reconciliation.account.name}</p>
-        <h1>{state.reconciliation.statement.periodStart} to {state.reconciliation.statement.periodEnd}</h1>
+        <h1>{state.reconciliation.statement.periodStartsOn} to {state.reconciliation.statement.periodEndsOn}</h1>
       </div>
       <ButtonLink href={`${data.path}/reconcile`}>All statements</ButtonLink>
       <ButtonLink href={`${data.path}/accounts/${state.reconciliation.account.id}`}>Account</ButtonLink>
@@ -49,7 +54,7 @@ function onMark(state: StatementState) {
 
     <p e:if={state.reconciliation.statement.reconciledAt}>
       Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
-      <span e:if={state.reconciliation.statement.reconciledBy !== ""}>by {state.reconciliation.statement.reconciledBy}</span>
+      <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
     </p>
     <div e:else>
       <Button variant="primary" onclick={() => onMark(state)}>Mark reconciled</Button>

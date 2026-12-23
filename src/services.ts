@@ -6,6 +6,8 @@ import {
   BankAccount,
   BankTransaction,
   CsvImportResult,
+  DuplicateStatus,
+  LedgerAccountOption,
   NewBankAccount,
   NewBankTransaction,
   NewStatement,
@@ -28,7 +30,7 @@ export function listAccounts(): BankAccount[] {
       mask,
       kind,
       currency,
-      ledgerAccountCode,
+      ledgerAccountId,
       vendor,
       vendorId,
       openingBalanceCents::float8 as openingBalanceCents,
@@ -52,7 +54,7 @@ export function findAccount(id: string): BankAccount {
       mask,
       kind,
       currency,
-      ledgerAccountCode,
+      ledgerAccountId,
       vendor,
       vendorId,
       openingBalanceCents::float8 as openingBalanceCents,
@@ -68,18 +70,15 @@ function existingAccountId(account: NewBankAccount): string | null {
     return findAccount(account.id).id;
   }
 
-  const vendor = account.vendor ?? "";
-  const vendorId = account.vendorId ?? "";
-
-  if (vendorId === "") {
+  if (account.vendor === undefined || account.vendorId === undefined) {
     return null;
   }
 
   const linked = db.query<{ id: string }>`
     select id
     from bankFeeds.accounts
-    where vendor = ${vendor}
-      and vendorId = ${vendorId}
+    where vendor = ${account.vendor}
+      and vendorId = ${account.vendorId}
   `.first();
 
   if (linked) {
@@ -89,14 +88,14 @@ function existingAccountId(account: NewBankAccount): string | null {
   /* An account made for CSV files, with the same last four digits and kind,
      is the same bank account. The vendor takes it over, so its CSV rows
      and the vendor's transactions are compared for duplicates. */
-  if ((account.mask ?? "") === "") {
+  if (account.mask === undefined || account.mask === null) {
     return null;
   }
 
   const unlinked = db.query<{ id: string }>`
     select id
     from bankFeeds.accounts
-    where vendorId = ''
+    where vendorId is null
       and mask = ${account.mask}
       and kind = ${account.kind}
     order by createdAt
@@ -104,6 +103,11 @@ function existingAccountId(account: NewBankAccount): string | null {
   `.first();
 
   return unlinked ? unlinked.id : null;
+}
+
+/* The value given for a field, or the stored one when the field was left out. Null is a value. */
+function keep<T>(given: T | undefined, stored: T): T {
+  return given === undefined ? stored : given;
 }
 
 /**
@@ -129,20 +133,20 @@ export function upsertAccount(account: NewBankAccount): BankAccount {
           mask,
           kind,
           currency,
-          ledgerAccountCode,
+          ledgerAccountId,
           vendor,
           vendorId,
           openingBalanceCents,
           openingBalanceOn
         ) values (
           ${account.name},
-          ${account.institution ?? ""},
-          ${account.mask ?? ""},
+          ${account.institution ?? null}::text,
+          ${account.mask ?? null}::text,
           ${account.kind},
           ${account.currency ?? "USD"},
-          ${account.ledgerAccountCode ?? ""},
-          ${account.vendor ?? ""},
-          ${account.vendorId ?? ""},
+          ${account.ledgerAccountId ?? null}::uuid,
+          ${account.vendor ?? null}::text,
+          ${account.vendorId ?? null}::text,
           ${account.openingBalanceCents ?? 0},
           ${account.openingBalanceOn ?? null}::date
         )
@@ -153,23 +157,20 @@ export function upsertAccount(account: NewBankAccount): BankAccount {
     }
 
     const stored = findAccount(id);
-    const openingBalanceOn = account.openingBalanceOn === undefined
-      ? stored.openingBalanceOn
-      : account.openingBalanceOn;
 
     db.query`
       update bankFeeds.accounts
       set
         name = ${account.name},
         kind = ${account.kind},
-        institution = ${account.institution ?? stored.institution},
-        mask = ${account.mask ?? stored.mask},
-        currency = ${account.currency ?? stored.currency},
-        ledgerAccountCode = ${account.ledgerAccountCode ?? stored.ledgerAccountCode},
-        vendor = ${account.vendor ?? stored.vendor},
-        vendorId = ${account.vendorId ?? stored.vendorId},
-        openingBalanceCents = ${account.openingBalanceCents ?? stored.openingBalanceCents},
-        openingBalanceOn = ${openingBalanceOn}::date
+        institution = ${keep(account.institution, stored.institution)}::text,
+        mask = ${keep(account.mask, stored.mask)}::text,
+        currency = ${keep(account.currency, stored.currency)},
+        ledgerAccountId = ${keep(account.ledgerAccountId, stored.ledgerAccountId)}::uuid,
+        vendor = ${keep(account.vendor, stored.vendor)}::text,
+        vendorId = ${keep(account.vendorId, stored.vendorId)}::text,
+        openingBalanceCents = ${keep(account.openingBalanceCents, stored.openingBalanceCents)},
+        openingBalanceOn = ${keep(account.openingBalanceOn, stored.openingBalanceOn)}::date
       where id = ${id}
     `;
 
@@ -186,7 +187,8 @@ export function listTransactions(filter: TransactionFilter = {}): BankTransactio
   const accountId = filter.accountId ?? null;
   const from = filter.from ?? null;
   const to = filter.to ?? null;
-  const source = filter.source ?? null;
+  const anyVendor = filter.vendor === undefined;
+  const vendor = filter.vendor ?? null;
   const pending = filter.pending ?? null;
   const limit = filter.limit ?? null;
 
@@ -198,15 +200,16 @@ export function listTransactions(filter: TransactionFilter = {}): BankTransactio
       description,
       amountCents::float8 as amountCents,
       pending,
-      source,
-      sourceId,
+      vendor,
+      vendorId,
+      fingerprint,
       raw,
       reportedAt
     from bankFeeds.transactions
     where (${accountId}::uuid is null or accountId = ${accountId}::uuid)
       and (${from}::date is null or postedOn >= ${from}::date)
       and (${to}::date is null or postedOn <= ${to}::date)
-      and (${source}::text is null or source = ${source}::text)
+      and (${anyVendor}::boolean or vendor is not distinct from ${vendor}::text)
       and (${pending}::boolean is null or pending = ${pending}::boolean)
     order by postedOn desc, createdAt desc, id desc
     limit ${limit}::int
@@ -222,8 +225,9 @@ function findTransaction(id: string): BankTransaction {
       description,
       amountCents::float8 as amountCents,
       pending,
-      source,
-      sourceId,
+      vendor,
+      vendorId,
+      fingerprint,
       raw,
       reportedAt
     from bankFeeds.transactions
@@ -240,9 +244,32 @@ function checkRow(row: NewBankTransaction): void {
     throw new ValidationError(`"${row.postedOn}" is not a day written as 2026-12-14.`);
   }
 
-  if (row.source === "" || row.sourceId === "") {
-    throw new ValidationError("A transaction needs a source and a sourceId.");
+  const fromVendor = row.vendor !== undefined || row.vendorId !== undefined;
+  const complete = fromVendor
+    ? Boolean(row.vendor) && Boolean(row.vendorId) && row.fingerprint === undefined
+    : Boolean(row.fingerprint);
+
+  if (!complete) {
+    throw new ValidationError("A transaction needs a vendor and a vendorId, or a fingerprint.");
   }
+}
+
+/*
+ * What a row is found by on its account: a vendor and the vendor's id, or a
+ * file row's fingerprint. The fields a row does not have are null.
+ */
+interface RowKey {
+  vendor: string | null;
+  vendorId: string | null;
+  fingerprint: string | null;
+}
+
+function keyOf(row: NewBankTransaction): RowKey {
+  return {
+    vendor: row.vendor ?? null,
+    vendorId: row.vendorId ?? null,
+    fingerprint: row.fingerprint ?? null,
+  };
 }
 
 /*
@@ -271,12 +298,12 @@ function report(transaction: BankTransaction, account: BankAccount, result: Reco
  * day and amount, that no held row has matched yet. Two equal charges on
  * one day from each source match one to one.
  */
-function matchFromOtherSource(account: BankAccount, row: NewBankTransaction): string | null {
+function matchFromOtherSource(account: BankAccount, row: NewBankTransaction, key: RowKey): string | null {
   const match = db.query<{ id: string }>`
     select t.id
     from bankFeeds.transactions t
     where t.accountId = ${account.id}
-      and t.source <> ${row.source}
+      and t.vendor is distinct from ${key.vendor}::text
       and t.postedOn = ${row.postedOn}::date
       and t.amountCents = ${row.amountCents}
       and not t.pending
@@ -284,7 +311,7 @@ function matchFromOtherSource(account: BankAccount, row: NewBankTransaction): st
         select 1
         from bankFeeds.possibleDuplicates d
         where d.transactionId = t.id
-          and d.status in ('open', 'confirmed')
+          and d.status in (${DuplicateStatus.Open}, ${DuplicateStatus.Confirmed})
       )
     order by t.createdAt, t.id
     limit 1
@@ -300,6 +327,7 @@ function matchFromOtherSource(account: BankAccount, row: NewBankTransaction): st
 function recordOne(account: BankAccount, row: NewBankTransaction, result: RecordResult, decided: boolean): void {
   checkRow(row);
 
+  const key = keyOf(row);
   const pending = row.pending ?? false;
   const raw = JSON.stringify(row.raw ?? {});
 
@@ -311,14 +339,17 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
       description,
       amountCents::float8 as amountCents,
       pending,
-      source,
-      sourceId,
+      vendor,
+      vendorId,
+      fingerprint,
       raw,
       reportedAt
     from bankFeeds.transactions
     where accountId = ${account.id}
-      and source = ${row.source}
-      and sourceId = ${row.sourceId}
+      and (
+        (vendor = ${key.vendor}::text and vendorId = ${key.vendorId}::text)
+        or fingerprint = ${key.fingerprint}::text
+      )
     for update
   `.first();
 
@@ -328,8 +359,10 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
         select id
         from bankFeeds.possibleDuplicates
         where accountId = ${account.id}
-          and source = ${row.source}
-          and sourceId = ${row.sourceId}
+          and (
+            (vendor = ${key.vendor}::text and vendorId = ${key.vendorId}::text)
+            or fingerprint = ${key.fingerprint}::text
+          )
       `.first();
 
       if (held) {
@@ -338,7 +371,7 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
         return;
       }
 
-      const matchId = pending ? null : matchFromOtherSource(account, row);
+      const matchId = pending ? null : matchFromOtherSource(account, row, key);
 
       if (matchId) {
         db.query`
@@ -348,8 +381,9 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
             postedOn,
             description,
             amountCents,
-            source,
-            sourceId,
+            vendor,
+            vendorId,
+            fingerprint,
             raw
           ) values (
             ${account.id},
@@ -357,8 +391,9 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
             ${row.postedOn}::date,
             ${row.description},
             ${row.amountCents},
-            ${row.source},
-            ${row.sourceId},
+            ${key.vendor}::text,
+            ${key.vendorId}::text,
+            ${key.fingerprint}::text,
             ${raw}::jsonb
           )
         `;
@@ -376,8 +411,9 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
         description,
         amountCents,
         pending,
-        source,
-        sourceId,
+        vendor,
+        vendorId,
+        fingerprint,
         raw
       ) values (
         ${account.id},
@@ -385,8 +421,9 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
         ${row.description},
         ${row.amountCents},
         ${pending},
-        ${row.source},
-        ${row.sourceId},
+        ${key.vendor}::text,
+        ${key.vendorId}::text,
+        ${key.fingerprint}::text,
         ${raw}::jsonb
       )
       returning id
@@ -442,12 +479,12 @@ function recordOne(account: BankAccount, row: NewBankTransaction, result: Record
 
 /**
  * Stores transactions for an account. This is the one function CSV import
- * and vendor packages call. A row is found by its account, source and
- * sourceId:
+ * and vendor packages call. A row is found by its account and its vendor
+ * and vendorId, or by its account and its fingerprint:
  *
  * - A new posted row is stored and reported to onTransaction, once ever.
  * - A new pending row is stored and not reported. It is reported when a
- *   later call gives the same sourceId as posted.
+ *   later call gives the same vendorId as posted.
  * - A stored row whose date, description, amount or pending state differs
  *   is changed. If it was already reported, onTransactionChanged is called.
  * - A new posted row that matches a stored transaction from another source
@@ -481,12 +518,12 @@ export function recordTransactions(accountId: string, rows: NewBankTransaction[]
  *
  * @server
  */
-export function removeTransaction(source: string, sourceId: string): number {
+export function removeTransaction(vendor: string, vendorId: string): number {
   return db.tx(() => {
     const removed = db.query<BankTransaction>`
       delete from bankFeeds.transactions
-      where source = ${source}
-        and sourceId = ${sourceId}
+      where vendor = ${vendor}
+        and vendorId = ${vendorId}
       returning
         id,
         accountId,
@@ -494,17 +531,18 @@ export function removeTransaction(source: string, sourceId: string): number {
         description,
         amountCents::float8 as amountCents,
         pending,
-        source,
-        sourceId,
+        vendor,
+        vendorId,
+        fingerprint,
         raw,
         reportedAt
     `.all();
 
     db.query`
       delete from bankFeeds.possibleDuplicates
-      where source = ${source}
-        and sourceId = ${sourceId}
-        and status <> 'rejected'
+      where vendor = ${vendor}
+        and vendorId = ${vendorId}
+        and status <> ${DuplicateStatus.Rejected}
     `;
 
     const onTransactionRemoved = bankFeedsHooks().onTransactionRemoved;
@@ -533,15 +571,16 @@ export function listPossibleDuplicates(accountId: string): PossibleDuplicate[] {
       to_char(d.postedOn, 'YYYY-MM-DD') as postedOn,
       d.description,
       d.amountCents::float8 as amountCents,
-      d.source,
-      d.sourceId,
+      d.vendor,
+      d.vendorId,
+      d.fingerprint,
       d.status,
       t.description as matchedDescription,
-      t.source as matchedSource
+      t.vendor as matchedVendor
     from bankFeeds.possibleDuplicates d
     join bankFeeds.transactions t on t.id = d.transactionId
     where d.accountId = ${accountId}
-      and d.status = 'open'
+      and d.status = ${DuplicateStatus.Open}
     order by d.postedOn desc, d.createdAt, d.id
   `.all();
 }
@@ -552,10 +591,11 @@ interface HeldRow {
   postedOn: string;
   description: string;
   amountCents: number;
-  source: string;
-  sourceId: string;
+  vendor: string | null;
+  vendorId: string | null;
+  fingerprint: string | null;
   raw: unknown;
-  status: string;
+  status: DuplicateStatus;
 }
 
 function findHeld(id: string): HeldRow {
@@ -566,8 +606,9 @@ function findHeld(id: string): HeldRow {
       to_char(postedOn, 'YYYY-MM-DD') as postedOn,
       description,
       amountCents::float8 as amountCents,
-      source,
-      sourceId,
+      vendor,
+      vendorId,
+      fingerprint,
       raw,
       status
     from bankFeeds.possibleDuplicates
@@ -583,20 +624,20 @@ function findHeld(id: string): HeldRow {
  *
  * @server
  */
-export function confirmDuplicate(id: string, decidedBy: string = ""): void {
+export function confirmDuplicate(id: string, decidedByUserId: string | null = null): void {
   db.tx(() => {
     const held = findHeld(id);
 
-    if (held.status !== "open") {
+    if (held.status !== DuplicateStatus.Open) {
       throw new ValidationError("That possible duplicate was already decided.");
     }
 
     db.query`
       update bankFeeds.possibleDuplicates
       set
-        status = 'confirmed',
+        status = ${DuplicateStatus.Confirmed},
         decidedAt = now(),
-        decidedBy = ${decidedBy}
+        decidedByUserId = ${decidedByUserId}::uuid
       where id = ${id}
     `;
   });
@@ -609,20 +650,20 @@ export function confirmDuplicate(id: string, decidedBy: string = ""): void {
  *
  * @server
  */
-export function rejectDuplicate(id: string, decidedBy: string = ""): void {
+export function rejectDuplicate(id: string, decidedByUserId: string | null = null): void {
   db.tx(() => {
     const held = findHeld(id);
 
-    if (held.status !== "open") {
+    if (held.status !== DuplicateStatus.Open) {
       throw new ValidationError("That possible duplicate was already decided.");
     }
 
     db.query`
       update bankFeeds.possibleDuplicates
       set
-        status = 'rejected',
+        status = ${DuplicateStatus.Rejected},
         decidedAt = now(),
-        decidedBy = ${decidedBy}
+        decidedByUserId = ${decidedByUserId}::uuid
       where id = ${id}
     `;
 
@@ -634,8 +675,9 @@ export function rejectDuplicate(id: string, decidedBy: string = ""): void {
         postedOn: held.postedOn,
         description: held.description,
         amountCents: held.amountCents,
-        source: held.source,
-        sourceId: held.sourceId,
+        vendor: held.vendor ?? undefined,
+        vendorId: held.vendorId ?? undefined,
+        fingerprint: held.fingerprint ?? undefined,
         raw: held.raw,
       },
       result,
@@ -685,8 +727,7 @@ export function importCsv(accountId: string, file: Uint8Array | string): CsvImpo
       postedOn: row.postedOn,
       description: row.description,
       amountCents: row.amountCents,
-      source: "csv",
-      sourceId: ids[index],
+      fingerprint: ids[index],
       raw: row.raw,
     };
   }));
@@ -746,7 +787,7 @@ export function accountSummaries(): AccountSummary[] {
       a.mask,
       a.kind,
       a.currency,
-      a.ledgerAccountCode,
+      a.ledgerAccountId,
       a.vendor,
       a.vendorId,
       a.openingBalanceCents::float8 as openingBalanceCents,
@@ -778,11 +819,11 @@ export function findStatement(id: string): Statement {
     select
       id,
       accountId,
-      to_char(periodStart, 'YYYY-MM-DD') as periodStart,
-      to_char(periodEnd, 'YYYY-MM-DD') as periodEnd,
+      to_char(periodStartsOn, 'YYYY-MM-DD') as periodStartsOn,
+      to_char(periodEndsOn, 'YYYY-MM-DD') as periodEndsOn,
       endingBalanceCents::float8 as endingBalanceCents,
       reconciledAt,
-      reconciledBy
+      reconciledByUserId
     from bankFeeds.statements
     where id = ${id}
   `.firstOrThrow("No statement has that id.");
@@ -800,13 +841,13 @@ export function listStatements(): StatementSummary[] {
     select
       id,
       accountId,
-      to_char(periodStart, 'YYYY-MM-DD') as periodStart,
-      to_char(periodEnd, 'YYYY-MM-DD') as periodEnd,
+      to_char(periodStartsOn, 'YYYY-MM-DD') as periodStartsOn,
+      to_char(periodEndsOn, 'YYYY-MM-DD') as periodEndsOn,
       endingBalanceCents::float8 as endingBalanceCents,
       reconciledAt,
-      reconciledBy
+      reconciledByUserId
     from bankFeeds.statements
-    order by periodEnd desc, createdAt desc
+    order by periodEndsOn desc, createdAt desc
   `.all();
 
   return statements.map((statement) => {
@@ -826,28 +867,33 @@ export function addStatement(statement: NewStatement): Statement {
     throw new ValidationError("An ending balance must be a whole number of cents.");
   }
 
-  if (statement.periodStart > statement.periodEnd) {
+  if (statement.periodStartsOn > statement.periodEndsOn) {
     throw new ValidationError("A statement period must start before it ends.");
   }
 
   const row = db.query<{ id: string }>`
     insert into bankFeeds.statements (
       accountId,
-      periodStart,
-      periodEnd,
+      periodStartsOn,
+      periodEndsOn,
       endingBalanceCents
     ) values (
       ${statement.accountId},
-      ${statement.periodStart}::date,
-      ${statement.periodEnd}::date,
+      ${statement.periodStartsOn}::date,
+      ${statement.periodEndsOn}::date,
       ${statement.endingBalanceCents}
     )
-    on conflict (accountId, periodEnd) do update
+    on conflict (accountId, periodEndsOn) do update
     set
-      periodStart = excluded.periodStart,
+      periodStartsOn = excluded.periodStartsOn,
       reconciledAt = case
         when bankFeeds.statements.endingBalanceCents = excluded.endingBalanceCents
           then bankFeeds.statements.reconciledAt
+        else null
+      end,
+      reconciledByUserId = case
+        when bankFeeds.statements.endingBalanceCents = excluded.endingBalanceCents
+          then bankFeeds.statements.reconciledByUserId
         else null
       end,
       endingBalanceCents = excluded.endingBalanceCents
@@ -855,6 +901,33 @@ export function addStatement(statement: NewStatement): Statement {
   `.firstOrThrow();
 
   return findStatement(row.id);
+}
+
+/**
+ * The ledger accounts the app offers for a bank account, from its
+ * ledgerAccounts hook, or null when the app passed no hook.
+ *
+ * @server
+ */
+export function ledgerAccountOptions(): LedgerAccountOption[] | null {
+  const ledgerAccounts = bankFeedsHooks().ledgerAccounts;
+
+  return ledgerAccounts ? ledgerAccounts() : null;
+}
+
+/*
+ * What a page calls a bank account's ledger account: the label the app's
+ * ledgerAccounts hook gives it, or the id when there is no hook or the hook
+ * does not list it. Null with no ledger account.
+ */
+function ledgerAccountLabel(ledgerAccountId: string | null): string | null {
+  if (ledgerAccountId === null) {
+    return null;
+  }
+
+  const option = (ledgerAccountOptions() ?? []).find((each) => each.id === ledgerAccountId);
+
+  return option ? option.label : ledgerAccountId;
 }
 
 /**
@@ -868,12 +941,12 @@ export function addStatement(statement: NewStatement): Statement {
 export function reconcile(statementId: string): Reconciliation {
   const statement = findStatement(statementId);
   const account = findAccount(statement.accountId);
-  const bankFeedBalanceCents = accountBalance(account.id, statement.periodEnd);
+  const bankFeedBalanceCents = accountBalance(account.id, statement.periodEndsOn);
   const ledgerBalance = bankFeedsHooks().ledgerBalance;
   let ledgerBalanceCents: number | null = null;
 
-  if (ledgerBalance && account.ledgerAccountCode !== "") {
-    ledgerBalanceCents = settle(ledgerBalance(account.ledgerAccountCode, statement.periodEnd));
+  if (ledgerBalance && account.ledgerAccountId !== null) {
+    ledgerBalanceCents = settle(ledgerBalance(account.ledgerAccountId, statement.periodEndsOn));
   }
 
   return {
@@ -881,12 +954,13 @@ export function reconcile(statementId: string): Reconciliation {
     account,
     bankFeedBalanceCents,
     feedDifferenceCents: statement.endingBalanceCents - bankFeedBalanceCents,
+    ledgerAccountLabel: ledgerAccountLabel(account.ledgerAccountId),
     ledgerBalanceCents,
     ledgerDifferenceCents: ledgerBalanceCents === null ? null : statement.endingBalanceCents - ledgerBalanceCents,
     transactions: listTransactions({
       accountId: account.id,
-      from: statement.periodStart,
-      to: statement.periodEnd,
+      from: statement.periodStartsOn,
+      to: statement.periodEndsOn,
       pending: false,
     }),
   };
@@ -899,7 +973,7 @@ export function reconcile(statementId: string): Reconciliation {
  *
  * @server
  */
-export function markReconciled(statementId: string, reconciledBy: string = ""): Statement {
+export function markReconciled(statementId: string, reconciledByUserId: string | null = null): Statement {
   const reconciliation = reconcile(statementId);
 
   if (reconciliation.feedDifferenceCents !== 0) {
@@ -914,7 +988,7 @@ export function markReconciled(statementId: string, reconciledBy: string = ""): 
     update bankFeeds.statements
     set
       reconciledAt = now(),
-      reconciledBy = ${reconciledBy}
+      reconciledByUserId = ${reconciledByUserId}::uuid
     where id = ${statementId}
   `;
 
@@ -942,8 +1016,9 @@ export function exportMonthCsv(accountId: string, month: string): string {
       description,
       amountCents::float8 as amountCents,
       pending,
-      source,
-      sourceId,
+      vendor,
+      vendorId,
+      fingerprint,
       raw,
       reportedAt
     from bankFeeds.transactions
@@ -959,11 +1034,12 @@ export function exportMonthCsv(accountId: string, month: string): string {
       row.description,
       toDollars(row.amountCents).toFixed(2),
       row.pending ? "pending" : "posted",
-      row.source,
-      row.sourceId,
+      row.vendor ?? "",
+      row.vendorId ?? "",
+      row.fingerprint ?? "",
       JSON.stringify(row.raw),
     ];
   });
 
-  return writeCsv([["postedOn", "description", "amount", "status", "source", "sourceId", "raw"], ...lines]);
+  return writeCsv([["postedOn", "description", "amount", "status", "vendor", "vendorId", "fingerprint", "raw"], ...lines]);
 }

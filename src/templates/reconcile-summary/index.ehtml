@@ -5,7 +5,7 @@ import { Reconciliation, formatMoney } from "../../models";
 /**
  * A statement's ending balance beside the bank-feed balance and the ledger
  * balance, with each difference. The ledger row is left out when the app
- * passed no ledgerBalance hook or the account has no ledger account code.
+ * passed no ledgerBalance hook or the account has no ledger account.
  */
 <ReconcileSummary (
   reconciliation: Reconciliation,
@@ -14,7 +14,7 @@ import { Reconciliation, formatMoney } from "../../models";
     <table>
       <thead>
         <tr>
-          <TableHead>Balance on {reconciliation.statement.periodEnd}</TableHead>
+          <TableHead>Balance on {reconciliation.statement.periodEndsOn}</TableHead>
           <TableHead align="end">Amount</TableHead>
           <TableHead align="end">Difference from the statement</TableHead>
         </tr>
@@ -31,7 +31,7 @@ import { Reconciliation, formatMoney } from "../../models";
           <TableCell align="end">{formatMoney(reconciliation.feedDifferenceCents)}</TableCell>
         </tr>
         <tr e:if={reconciliation.ledgerBalanceCents !== null}>
-          <TableCell>Ledger account {reconciliation.account.ledgerAccountCode}</TableCell>
+          <TableCell>Ledger account {reconciliation.ledgerAccountLabel}</TableCell>
           <TableCell align="end">{formatMoney(reconciliation.ledgerBalanceCents ?? 0)}</TableCell>
           <TableCell align="end">{formatMoney(reconciliation.ledgerDifferenceCents ?? 0)}</TableCell>
         </tr>

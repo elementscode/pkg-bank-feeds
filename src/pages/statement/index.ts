@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { authorize, bankFeedsOptions } from "../../configure";
+import { authorize, bankFeedsHooks, bankFeedsOptions, settle } from "../../configure";
 import { BankFeedsAction, Reconciliation } from "../../models";
 import { reconcile } from "../../services";
 
@@ -11,6 +11,12 @@ export interface StatementData {
   /** Where the app routes the bank pages. Links in the page start with it. */
   path: string;
   reconciliation: Reconciliation;
+
+  /**
+   * The name of the user who marked the statement reconciled, from the
+   * app's userName hook. "" with no hook or while no user is recorded.
+   */
+  reconciledByName: string;
 }
 
 /**
@@ -20,10 +26,15 @@ export interface StatementData {
  * @server
  */
 export function statementData(statementId: string): StatementData {
+  const reconciliation = reconcile(statementId);
+  const userId = reconciliation.statement.reconciledByUserId;
+  const userName = bankFeedsHooks().userName;
+
   return {
     title: "Reconcile a statement",
     path: bankFeedsOptions().path,
-    reconciliation: reconcile(statementId),
+    reconciliation,
+    reconciledByName: userName && userId !== null ? settle(userName(userId)) : "",
   };
 }
 

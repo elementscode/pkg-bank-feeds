@@ -17,8 +17,8 @@ interface ReconcileState {
 function emptyForm(accounts: BankAccount[]): StatementForm {
   return {
     accountId: accounts.length > 0 ? accounts[0].id : "",
-    periodStart: "",
-    periodEnd: "",
+    periodStartsOn: "",
+    periodEndsOn: "",
     endingBalance: "",
   };
 }
@@ -72,10 +72,10 @@ function onSave(state: ReconcileState, accounts: BankAccount[]) {
           />
         </Field>
         <Field label="Period start">
-          <Input type="date" value={state.form.periodStart} required />
+          <Input type="date" value={state.form.periodStartsOn} required />
         </Field>
         <Field label="Period end">
-          <Input type="date" value={state.form.periodEnd} required />
+          <Input type="date" value={state.form.periodEndsOn} required />
         </Field>
         <Field label="Ending balance">
           <Input value={state.form.endingBalance} inputmode="decimal" required />

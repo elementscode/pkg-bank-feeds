@@ -23,11 +23,18 @@ import {
   upsertAccount,
 } from "./services";
 
-/* The name the app gives for the current user, or "" with no hook. */
-function userName(): string {
-  const currentUserName = bankFeedsHooks().currentUserName;
+/* The id the app gives for the current user, or null with no hook. */
+function userId(): string | null {
+  const currentUserId = bankFeedsHooks().currentUserId;
 
-  return currentUserName ? settle(currentUserName()) : "";
+  return currentUserId ? settle(currentUserId()) : null;
+}
+
+/* What a person typed in an optional field, or null when it was left empty. */
+function typed(text: string): string | null {
+  const trimmed = text.trim();
+
+  return trimmed === "" ? null : trimmed;
 }
 
 /**
@@ -68,10 +75,10 @@ export function decideDuplicate(accountId: string, duplicateId: string, same: bo
   authorize(BankFeedsAction.Import);
 
   if (same) {
-    confirmDuplicate(duplicateId, userName());
+    confirmDuplicate(duplicateId, userId());
   }
   else {
-    rejectDuplicate(duplicateId, userName());
+    rejectDuplicate(duplicateId, userId());
   }
 
   return accountData(accountId);
@@ -85,15 +92,15 @@ export function addAccount(form: AccountForm): AccountsData {
     throw new ValidationError("Give the account a name.");
   }
 
-  if (form.kind !== "checking" && form.kind !== "savings" && form.kind !== "card") {
+  if (!Object.values(BankAccountKind).includes(form.kind)) {
     throw new ValidationError("An account is checking, savings or card.");
   }
 
   upsertAccount({
     name: form.name.trim(),
-    institution: form.institution.trim(),
-    mask: form.mask.trim(),
-    kind: form.kind as BankAccountKind,
+    institution: typed(form.institution),
+    mask: typed(form.mask),
+    kind: form.kind,
   });
 
   return accountsData();
@@ -117,7 +124,7 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
     kind: account.kind,
     openingBalanceCents,
     openingBalanceOn: form.openingBalanceOn === "" ? null : form.openingBalanceOn,
-    ledgerAccountCode: form.ledgerAccountCode.trim(),
+    ledgerAccountId: typed(form.ledgerAccountId),
   });
 
   return accountData(accountId);
@@ -133,14 +140,14 @@ export function saveStatement(form: StatementForm): ReconcileData {
     throw new ValidationError("The ending balance is not an amount.");
   }
 
-  if (form.accountId === "" || form.periodStart === "" || form.periodEnd === "") {
+  if (form.accountId === "" || form.periodStartsOn === "" || form.periodEndsOn === "") {
     throw new ValidationError("Pick the account and both dates of the statement period.");
   }
 
   addStatement({
     accountId: form.accountId,
-    periodStart: form.periodStart,
-    periodEnd: form.periodEnd,
+    periodStartsOn: form.periodStartsOn,
+    periodEndsOn: form.periodEndsOn,
     endingBalanceCents,
   });
 
@@ -154,7 +161,7 @@ export function saveStatement(form: StatementForm): ReconcileData {
  */
 export function markStatementReconciled(statementId: string): StatementData {
   authorize(BankFeedsAction.Reconcile);
-  markReconciled(statementId, userName());
+  markReconciled(statementId, userId());
 
   return statementData(statementId);
 }

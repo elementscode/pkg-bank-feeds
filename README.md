@@ -7,18 +7,58 @@ ledger. The app passes hooks that post each transaction to its ledger.
 
 ## Tables
 
-All in the Postgres schema `bankFeeds`. Money is an integer number of cents in `bigint`.
+All in the Postgres schema `bankFeeds`, made by one migration. Every table
+has `id`, `createdAt` and `updatedAt`. Money is an integer number of cents in
+`bigint`. A column that ends in `On` is a calendar day, and a column that ends
+in `At` is an instant. A column that can be empty is null when it is empty,
+never `''`. No balance is stored.
 
-| Table | Holds |
+| Table | Columns |
 |---|---|
-| `accounts` | One row per bank account: name, institution, mask (the last four digits), kind (`checking`, `savings`, `card`), currency, `ledgerAccountCode` (text the app fills), vendor, vendorId, `openingBalanceCents`, `openingBalanceOn`. |
-| `transactions` | One row per transaction: accountId, postedOn, description, `amountCents`, pending, source (`csv`, `plaid`), sourceId, raw (the CSV row or the vendor object as received), reportedAt. |
-| `possibleDuplicates` | A row that matched a stored transaction from another source on account, date and amount, with a status of `open`, `confirmed` or `rejected`. |
-| `statements` | The bank's ending balance for an account and period, with reconciledAt and reconciledBy. |
+| `accounts` | `name`, `institution` (null when not given), `mask` (the last four digits, null when not given), `kind` (`bankFeeds.accountKind`), `currency` (three capitals), `ledgerAccountId` (uuid, null), `vendor` and `vendorId` (both null for an account that only takes CSV files), `openingBalanceCents`, `openingBalanceOn` (null). |
+| `transactions` | `accountId`, `postedOn`, `description`, `amountCents`, `pending`, `vendor` and `vendorId` (a vendor's transaction), `fingerprint` (a CSV row), `raw` (jsonb), `reportedAt` (null until `onTransaction` ran). |
+| `possibleDuplicates` | `accountId`, `transactionId` (the stored transaction it matched), `postedOn`, `description`, `amountCents`, `vendor`, `vendorId`, `fingerprint`, `raw`, `status` (`bankFeeds.duplicateStatus`), `decidedAt` (null while open), `decidedByUserId` (uuid, null). |
+| `statements` | `accountId`, `periodStartsOn`, `periodEndsOn`, `endingBalanceCents` (the figure printed on the bank's statement), `reconciledAt` (null while open), `reconciledByUserId` (uuid, null). |
 
 `amountCents` is signed. A negative amount is money leaving the account. A
 purchase on a card account is negative, and a balance owed on a card is
 negative.
+
+`raw` is the CSV row or the vendor's object exactly as received. It is an
+archive: no query reads a field of it.
+
+Enum types, each with a TypeScript `enum` of the same labels exported from
+`@elements/bank-feeds` and `@elements/bank-feeds/models`:
+
+| Postgres type | Labels | TypeScript |
+|---|---|---|
+| `bankFeeds.accountKind` | `checking`, `savings`, `card` | `BankAccountKind.Checking`, `.Savings`, `.Card` |
+| `bankFeeds.duplicateStatus` | `open`, `confirmed`, `rejected` | `DuplicateStatus.Open`, `.Confirmed`, `.Rejected` |
+
+References to another package's rows are plain `uuid` columns with no
+foreign key, which the app fills:
+
+| Column | Points at |
+|---|---|
+| `accounts.ledgerAccountId` | The app's ledger account, such as a row of `ledger.accounts`. |
+| `statements.reconciledByUserId`, `possibleDuplicates.decidedByUserId` | The app's user, such as a row of `identity.users`. |
+
+What the database refuses:
+
+- A transaction or a possible duplicate with both a `vendorId` and a
+  `fingerprint`, or with neither, or with a `vendor` and no `vendorId`.
+- A second transaction on one account with the same `vendor` and `vendorId`,
+  or the same `fingerprint`. The same holds for possible duplicates, and for
+  two accounts with the same `vendor` and `vendorId`.
+- A possible duplicate on another account than the transaction it matched.
+- A possible duplicate that is `open` with a `decidedAt`, or decided with
+  none.
+- A statement whose period ends before it starts, and a statement with a
+  `reconciledByUserId` and no `reconciledAt`.
+- Deleting an account that has transactions, possible duplicates or
+  statements. Deleting a transaction deletes the possible duplicates that
+  matched it.
+- An empty `name`, and `''` in a column that is null when empty.
 
 ## Configure
 
@@ -41,8 +81,10 @@ transaction row too.
 | `onTransaction` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | Once for each posted transaction, when it is first stored as posted. A pending transaction is reported when it posts. |
 | `onTransactionChanged` | `(transaction: BankTransaction, previous: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a transaction that was already reported changes its date, description or amount. |
 | `onTransactionRemoved` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a vendor removes a transaction that was already reported. |
-| `ledgerBalance` | `(ledgerAccountCode: string, asOf: string) => number \| Promise<number>` | By reconcile. Returns the ledger account's balance in cents after the last transaction dated `asOf`, in the bank's sign: a balance owed on a card is negative. |
-| `currentUserName` | `() => string \| Promise<string>` | When a person marks a statement reconciled or decides a possible duplicate. The name is stored as `reconciledBy` or `decidedBy`. |
+| `ledgerBalance` | `(ledgerAccountId: string, asOf: string) => number \| Promise<number>` | By reconcile, with the account's `ledgerAccountId`. Returns the ledger account's balance in cents after the last transaction dated `asOf`, in the bank's sign: a balance owed on a card is negative. |
+| `ledgerAccounts` | `() => { id: string; label: string }[]` | By the account page and by reconcile. With it, the account page's settings form shows a select of the labels, and the statement page names the ledger account by its label. Without it, both show the ledger account's id. |
+| `currentUserId` | `() => string \| null \| Promise<string \| null>` | When a person marks a statement reconciled or decides a possible duplicate. The id is stored as `reconciledByUserId` or `decidedByUserId`. |
+| `userName` | `(userId: string) => string \| Promise<string>` | By the statement page, with `reconciledByUserId`, to show who reconciled the statement. |
 | `authorize` | `(action: BankFeedsAction) => unknown` | First, by every page's `load` function and every `@rpc` function, with the action that function performs. It throws to refuse. With no `authorize` hook every `load` function and every `@rpc` function throws `ForbiddenError`. |
 
 ## Actions
@@ -55,7 +97,7 @@ function passes one member to the `authorize` hook before it reads or writes.
 |---|---|---|
 | `BankFeedsAction.Read` | Seeing the accounts, their transactions, the statements and a reconciliation. | The `load` function of the `accounts`, `account`, `reconcile` and `statement` pages |
 | `BankFeedsAction.Import` | Importing CSV files into an account and deciding a possible duplicate. | `importCsvFiles`, `decideDuplicate` |
-| `BankFeedsAction.ManageAccounts` | Adding an account and changing an account's opening balance and ledger account code. | `addAccount`, `saveAccountSettings` |
+| `BankFeedsAction.ManageAccounts` | Adding an account and changing an account's opening balance and ledger account. | `addAccount`, `saveAccountSettings` |
 | `BankFeedsAction.Reconcile` | Adding or changing a statement and marking a statement reconciled. | `saveStatement`, `markStatementReconciled` |
 
 The `@rpc` functions are in `src/rpc.ts` and the pages' templates call them. An `@rpc`
@@ -73,19 +115,19 @@ All carry the `@server` build tag and are exported from `@elements/bank-feeds`.
 | `findAccount(id: string): BankAccount` | The account with an id. |
 | `accountSummaries(): AccountSummary[]` | Every account with its balance, its number of transactions and the time of its last import. |
 | `accountBalance(accountId: string, asOf?: string): number` | The opening balance plus the posted transactions from `openingBalanceOn` through `asOf`. |
-| `recordTransactions(accountId: string, rows: NewBankTransaction[]): RecordResult` | Stores rows by `(accountId, source, sourceId)`, calls the hooks, and holds a new posted row as a possible duplicate when it matches a transaction from another source. CSV import and vendor packages call this function. |
-| `removeTransaction(source: string, sourceId: string): number` | Deletes the transaction a vendor removed and returns the number of rows deleted. |
-| `listTransactions(filter?: TransactionFilter): BankTransaction[]` | Transactions by account, date range, source and pending state, newest first. |
+| `recordTransactions(accountId: string, rows: NewBankTransaction[]): RecordResult` | Stores rows by `(accountId, vendor, vendorId)` or `(accountId, fingerprint)`, calls the hooks, and holds a new posted row as a possible duplicate when it matches a transaction from another source. CSV import and vendor packages call this function. |
+| `removeTransaction(vendor: string, vendorId: string): number` | Deletes the transaction a vendor removed and returns the number of rows deleted. |
+| `listTransactions(filter?: TransactionFilter): BankTransaction[]` | Transactions by account, date range, vendor and pending state, newest first. `vendor: null` gives the rows read from CSV files. |
 | `importCsv(accountId: string, file: Uint8Array \| string): CsvImportResult` | Imports a bank's CSV download. Returns the rows added, the rows skipped as already imported, and the possible duplicates. |
 | `listPossibleDuplicates(accountId: string): PossibleDuplicate[]` | The held rows that wait for a person. |
-| `confirmDuplicate(id: string, decidedBy?: string): void` | The held row is the same transaction as the one it matched. The row is not stored as a transaction. |
-| `rejectDuplicate(id: string, decidedBy?: string): void` | The held row is a different transaction. The row is stored and reported to `onTransaction`. |
+| `confirmDuplicate(id: string, decidedByUserId?: string \| null): void` | The held row is the same transaction as the one it matched. The row is not stored as a transaction. |
+| `rejectDuplicate(id: string, decidedByUserId?: string \| null): void` | The held row is a different transaction. The row is stored and reported to `onTransaction`. |
 | `addStatement(statement: NewStatement): Statement` | Adds or changes the statement for an account and period end. |
 | `listStatements(): StatementSummary[]` | Every statement with its account. |
 | `findStatement(id: string): Statement` | The statement with an id. |
 | `reconcile(statementId: string): Reconciliation` | The statement's ending balance, the bank-feed balance, the ledger balance from the hook, each difference, and the transactions in the period. |
-| `markReconciled(statementId: string, reconciledBy?: string): Statement` | Records who reconciled the statement and when. It throws while a difference is not zero. |
-| `exportMonthCsv(accountId: string, month: string): string` | The stored transactions of a month (`"2026-11"`) as CSV text, with the raw row in the last column. |
+| `markReconciled(statementId: string, reconciledByUserId?: string \| null): Statement` | Records the id of the user who reconciled the statement and when. It throws while a difference is not zero. |
+| `exportMonthCsv(accountId: string, month: string): string` | The stored transactions of a month (`"2026-11"`) as CSV text. The columns are `postedOn`, `description`, `amount`, `status`, `vendor`, `vendorId`, `fingerprint` and `raw`. |
 
 ## CSV import
 
@@ -99,7 +141,7 @@ All carry the `@server` build tag and are exported from `@elements/bank-feeds`.
 - A file with no header row whose first row has a date, an amount with a
   decimal point and a text cell.
 
-A CSV row has no id. Its `sourceId` is a fingerprint made from the date, the
+A CSV row has no id. Its `fingerprint` is made from the date, the
 amount, the description and the row's number among the rows of the file with
 the same date, amount and description. Two equal charges on one day are two
 transactions, and importing the same file twice adds no rows.
@@ -200,8 +242,10 @@ bankFeeds.configure(config.bankFeeds, {
   },
   onTransaction: (transaction, account) => importToLedger(transaction, account),
   onTransactionChanged: (transaction, previous, account) => changeInLedger(transaction, previous, account),
-  ledgerBalance: (code, asOf) => ledgerBalanceCents(code, asOf),
-  currentUserName: () => currentUser().name,
+  ledgerBalance: (ledgerAccountId, asOf) => ledgerBalanceCents(ledgerAccountId, asOf),
+  ledgerAccounts: () => cashAndCardAccounts(),
+  currentUserId: () => currentUser().id,
+  userName: (userId) => findUser(userId).name,
 });
 
 app.route("/bank", bankAccounts);
@@ -210,7 +254,7 @@ app.route("/bank/reconcile", bankReconcile);
 app.route("/bank/reconcile/:statementId", bankStatement);
 ```
 
-`requireUser`, `requireRole`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents` and
-`currentUser` are the app's own functions, and the four `#app/pages/bank` routes
+`requireUser`, `requireRole`, `importToLedger`, `changeInLedger`, `ledgerBalanceCents`,
+`cashAndCardAccounts`, `currentUser` and `findUser` are the app's own functions, and the four `#app/pages/bank` routes
 are the app's files shown under Pages. A hook that takes no argument,
 `authorize: () => requireUser()`, decides every action the same way.

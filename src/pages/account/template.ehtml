@@ -2,9 +2,11 @@ import { Alert } from "@elements/ui/alert";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
 import {
   AccountSettingsForm,
   AccountSummary,
+  LedgerAccountOption,
   accountLabel,
   formatMoney,
   toDollars,
@@ -25,8 +27,13 @@ function settingsOf(summary: AccountSummary): AccountSettingsForm {
   return {
     openingBalance: toDollars(summary.account.openingBalanceCents).toFixed(2),
     openingBalanceOn: summary.account.openingBalanceOn ?? "",
-    ledgerAccountCode: summary.account.ledgerAccountCode,
+    ledgerAccountId: summary.account.ledgerAccountId ?? "",
   };
+}
+
+/* The select's options: no ledger account first, then each one the app offers. */
+function ledgerOptions(accounts: LedgerAccountOption[]): { value: string; label: string }[] {
+  return [{ value: "", label: "" }, ...accounts.map((each) => ({ value: each.id, label: each.label }))];
 }
 
 function onDecide(state: AccountState, id: string, same: boolean) {
@@ -104,8 +111,13 @@ function onSaveSettings(state: AccountState) {
         <Field label="At the start of" description="Transactions from this day on are counted.">
           <Input type="date" value={state.form.openingBalanceOn} />
         </Field>
-        <Field label="Ledger account code" description="The ledger account compared when reconciling.">
-          <Input value={state.form.ledgerAccountCode} />
+        <Field label="Ledger account" description="The ledger account compared when reconciling.">
+          <NativeSelect
+            e:if={state.data.ledgerAccounts}
+            value={state.form.ledgerAccountId}
+            options={ledgerOptions(state.data.ledgerAccounts ?? [])}
+          />
+          <Input e:else value={state.form.ledgerAccountId} />
         </Field>
         <Button type="submit">Save</Button>
       </form>

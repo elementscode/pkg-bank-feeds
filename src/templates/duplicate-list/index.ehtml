@@ -28,8 +28,8 @@ import { PossibleDuplicate, formatMoney } from "../../models";
         <tr e:for={each of duplicates}>
           <TableCell class="bank-feeds-muted">{each.postedOn}</TableCell>
           <TableCell align="end">{formatMoney(each.amountCents)}</TableCell>
-          <TableCell wrap>{each.description} <span class="bank-feeds-muted">({each.source})</span></TableCell>
-          <TableCell wrap>{each.matchedDescription} <span class="bank-feeds-muted">({each.matchedSource})</span></TableCell>
+          <TableCell wrap>{each.description} <span class="bank-feeds-muted">({each.vendor ?? "csv"})</span></TableCell>
+          <TableCell wrap>{each.matchedDescription} <span class="bank-feeds-muted">({each.matchedVendor ?? "csv"})</span></TableCell>
           <TableCell>
             <div class="cluster is-xs">
               <Button size="sm" onclick={() => onDecide(each.id, true)}>Same transaction</Button>

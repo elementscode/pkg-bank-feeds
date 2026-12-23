@@ -28,7 +28,7 @@ import { BankTransaction, formatMoney } from "../../models";
             {transaction.description}
             <Badge e:if={transaction.pending} variant="warning">Pending</Badge>
           </TableCell>
-          <TableCell class="bank-feeds-muted">{transaction.source}</TableCell>
+          <TableCell class="bank-feeds-muted">{transaction.vendor ?? "csv"}</TableCell>
           <TableCell align="end">{formatMoney(transaction.amountCents)}</TableCell>
         </tr>
       </tbody>

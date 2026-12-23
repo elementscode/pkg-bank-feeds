@@ -1,7 +1,14 @@
 import { File, Request, Response, test, equal, throws, db } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
-import { BankAccount, BankFeedsAction, BankTransaction, parseCents } from "./models";
+import {
+  BankAccount,
+  BankAccountKind,
+  BankFeedsAction,
+  BankTransaction,
+  DuplicateStatus,
+  parseCents,
+} from "./models";
 import {
   addAccount,
   decideDuplicate,
@@ -56,7 +63,19 @@ const DEBIT_CREDIT = [
 ].join("\n");
 
 function checking(): BankAccount {
-  return upsertAccount({ name: "Checking", kind: "checking", institution: "Test Bank", mask: "0001" });
+  return upsertAccount({ name: "Checking", kind: BankAccountKind.Checking, institution: "Test Bank", mask: "0001" });
+}
+
+/* Ids as an app's other packages would give them: a ledger account and two users. */
+const LEDGER_CASH = "0193e3a0-0000-7000-8000-000000001010";
+const LEDGER_CARD = "0193e3a0-0000-7000-8000-000000002010";
+const ADA = "0193e3a0-0000-7000-8000-00000000ada0";
+
+/* Checks that Postgres refuses the statement, and returns its message. */
+function refusedByDatabase(run: () => unknown): string {
+  return throws(() => {
+    db.tx(run);
+  }).message;
 }
 
 /* A request with path parameters, which is all a page's load reads. */
@@ -185,7 +204,7 @@ test("bank feeds", () => {
   test("a posted transaction is reported once, with its account", () => {
     const reported = collect();
     const account = checking();
-    const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, source: "plaid", sourceId: "tx1" };
+    const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, vendor: "plaid", vendorId: "tx1" };
 
     const first = recordTransactions(account.id, [row]);
     const second = recordTransactions(account.id, [row]);
@@ -202,7 +221,7 @@ test("bank feeds", () => {
   test("a pending transaction is stored and reported only when it posts", () => {
     const reported = collect();
     const account = checking();
-    const row = { postedOn: "2026-12-01", description: "Lunch", amountCents: -1500, source: "plaid", sourceId: "tx2" };
+    const row = { postedOn: "2026-12-01", description: "Lunch", amountCents: -1500, vendor: "plaid", vendorId: "tx2" };
 
     recordTransactions(account.id, [{ ...row, pending: true }]);
 
@@ -230,7 +249,7 @@ test("bank feeds", () => {
       },
     });
 
-    const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, source: "plaid", sourceId: "tx3" };
+    const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, vendor: "plaid", vendorId: "tx3" };
 
     recordTransactions(account.id, [row]);
     recordTransactions(account.id, [{ ...row, amountCents: -4100 }]);
@@ -250,7 +269,7 @@ test("bank feeds", () => {
 
     throws(() => {
       recordTransactions(account.id, [
-        { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, source: "plaid", sourceId: "tx4" },
+        { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, vendor: "plaid", vendorId: "tx4" },
       ]);
     });
 
@@ -264,17 +283,17 @@ test("bank feeds", () => {
       onTransaction: (t) => {
         db.query`
           update bankFeeds.accounts
-          set ledgerAccountCode = ${t.sourceId}
+          set name = ${t.vendorId}
           where id = ${t.accountId}
         `;
       },
     });
 
     recordTransactions(account.id, [
-      { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, source: "plaid", sourceId: "tx5" },
+      { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, vendor: "plaid", vendorId: "tx5" },
     ]);
 
-    equal(upsertAccount({ id: account.id, name: "Checking", kind: "checking" }).ledgerAccountCode, "tx5");
+    equal(listAccounts().map((each) => each.name), ["tx5"]);
   });
 
   test("removeTransaction removes a pending row, and reports a removed posted row", () => {
@@ -282,14 +301,14 @@ test("bank feeds", () => {
     const account = checking();
 
     recordTransactions(account.id, [
-      { postedOn: "2026-12-01", description: "Hold", amountCents: -100, source: "plaid", sourceId: "p1", pending: true },
-      { postedOn: "2026-12-01", description: "Fee", amountCents: -200, source: "plaid", sourceId: "p2" },
+      { postedOn: "2026-12-01", description: "Hold", amountCents: -100, vendor: "plaid", vendorId: "p1", pending: true },
+      { postedOn: "2026-12-01", description: "Fee", amountCents: -200, vendor: "plaid", vendorId: "p2" },
     ]);
 
     equal(removeTransaction("plaid", "p1"), 1);
     equal(reported.removed.length, 0);
     equal(removeTransaction("plaid", "p2"), 1);
-    equal(reported.removed.map((t) => t.sourceId), ["p2"]);
+    equal(reported.removed.map((t) => t.vendorId), ["p2"]);
     equal(removeTransaction("plaid", "p2"), 0);
     equal(listTransactions({ accountId: account.id }).length, 0);
   });
@@ -299,8 +318,8 @@ test("bank feeds", () => {
     const account = checking();
 
     recordTransactions(account.id, [
-      { postedOn: "2026-12-03", description: "Coffee Cart", amountCents: -500, source: "plaid", sourceId: "c1" },
-      { postedOn: "2026-12-02", description: "Deposit", amountCents: 120000, source: "plaid", sourceId: "c2" },
+      { postedOn: "2026-12-03", description: "Coffee Cart", amountCents: -500, vendor: "plaid", vendorId: "c1" },
+      { postedOn: "2026-12-02", description: "Deposit", amountCents: 120000, vendor: "plaid", vendorId: "c2" },
     ]);
 
     const result = importCsv(account.id, WELLS_FARGO);
@@ -313,20 +332,45 @@ test("bank feeds", () => {
     const held = listPossibleDuplicates(account.id);
 
     equal(held.length, 2);
-    equal(held.map((each) => each.matchedSource), ["plaid", "plaid"]);
+    equal(held.map((each) => each.matchedVendor), ["plaid", "plaid"]);
+    equal(held.map((each) => [each.vendor, each.vendorId, each.status]), [
+      [null, null, DuplicateStatus.Open],
+      [null, null, DuplicateStatus.Open],
+    ]);
+    equal(held.every((each) => each.fingerprint !== null), true);
 
     const coffee = held.find((each) => each.amountCents === -500)!;
     const deposit = held.find((each) => each.amountCents === 120000)!;
 
-    confirmDuplicate(coffee.id, "Ada");
+    confirmDuplicate(coffee.id, ADA);
 
     equal(listTransactions({ accountId: account.id }).length, 4);
 
-    rejectDuplicate(deposit.id, "Ada");
+    rejectDuplicate(deposit.id, ADA);
 
     equal(listTransactions({ accountId: account.id }).length, 5);
     equal(reported.added.length, 5);
     equal(listPossibleDuplicates(account.id).length, 0);
+
+    const decided = db.query<{ status: DuplicateStatus; decidedByUserId: string; decided: boolean }>`
+      select
+        status,
+        decidedByUserId,
+        decidedAt is not null as decided
+      from bankFeeds.possibleDuplicates
+      where accountId = ${account.id}
+      order by amountCents
+    `.all();
+
+    equal(decided, [
+      { status: DuplicateStatus.Confirmed, decidedByUserId: ADA, decided: true },
+      { status: DuplicateStatus.Rejected, decidedByUserId: ADA, decided: true },
+    ]);
+
+    /* A decided row is not decided twice. */
+    throws(() => {
+      confirmDuplicate(deposit.id, ADA);
+    });
 
     /* The same file again adds nothing: decided rows stay decided. */
     equal(importCsv(account.id, WELLS_FARGO), {
@@ -344,7 +388,7 @@ test("bank feeds", () => {
 
     const linked = upsertAccount({
       name: "Plaid Checking",
-      kind: "checking",
+      kind: BankAccountKind.Checking,
       mask: "0001",
       vendor: "plaid",
       vendorId: "acc_1",
@@ -354,7 +398,12 @@ test("bank feeds", () => {
     equal(linked.vendorId, "acc_1");
     equal(linked.institution, "Test Bank");
 
-    const again = upsertAccount({ name: "Plaid Checking", kind: "checking", vendor: "plaid", vendorId: "acc_1" });
+    const again = upsertAccount({
+      name: "Plaid Checking",
+      kind: BankAccountKind.Checking,
+      vendor: "plaid",
+      vendorId: "acc_1",
+    });
 
     equal(again.id, account.id);
   });
@@ -362,29 +411,30 @@ test("bank feeds", () => {
   test("reconcile compares the statement with the feed and the ledger", () => {
     const account = upsertAccount({
       name: "Checking",
-      kind: "checking",
-      ledgerAccountCode: "1010",
+      kind: BankAccountKind.Checking,
+      ledgerAccountId: LEDGER_CASH,
       openingBalanceCents: 100000,
       openingBalanceOn: "2026-12-01",
     });
 
     configure({}, {
-      ledgerBalance: (code, asOf) => {
-        return code === "1010" && asOf === "2026-12-31" ? 194475 : 0;
+      ledgerBalance: (ledgerAccountId, asOf) => {
+        return ledgerAccountId === LEDGER_CASH && asOf === "2026-12-31" ? 194475 : 0;
       },
+      ledgerAccounts: () => [{ id: LEDGER_CASH, label: "1010 Operating cash" }],
     });
 
     recordTransactions(account.id, [
-      { postedOn: "2026-11-30", description: "Before opening", amountCents: -999, source: "plaid", sourceId: "r0" },
-      { postedOn: "2026-12-02", description: "Deposit", amountCents: 120000, source: "plaid", sourceId: "r1" },
-      { postedOn: "2026-12-03", description: "Check", amountCents: -25025, source: "plaid", sourceId: "r2" },
-      { postedOn: "2027-01-02", description: "Next month", amountCents: -100, source: "plaid", sourceId: "r3" },
+      { postedOn: "2026-11-30", description: "Before opening", amountCents: -999, vendor: "plaid", vendorId: "r0" },
+      { postedOn: "2026-12-02", description: "Deposit", amountCents: 120000, vendor: "plaid", vendorId: "r1" },
+      { postedOn: "2026-12-03", description: "Check", amountCents: -25025, vendor: "plaid", vendorId: "r2" },
+      { postedOn: "2027-01-02", description: "Next month", amountCents: -100, vendor: "plaid", vendorId: "r3" },
     ]);
 
     const statement = addStatement({
       accountId: account.id,
-      periodStart: "2026-12-01",
-      periodEnd: "2026-12-31",
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
       endingBalanceCents: 194975,
     });
 
@@ -394,29 +444,349 @@ test("bank feeds", () => {
     equal(first.feedDifferenceCents, 0);
     equal(first.ledgerBalanceCents, 194475);
     equal(first.ledgerDifferenceCents, 500);
-    equal(first.transactions.map((t) => t.sourceId), ["r2", "r1"]);
+    equal(first.ledgerAccountLabel, "1010 Operating cash");
+    equal(first.transactions.map((t) => t.vendorId), ["r2", "r1"]);
+    equal([first.statement.periodStartsOn, first.statement.periodEndsOn], ["2026-12-01", "2026-12-31"]);
 
     throws(() => {
-      markReconciled(statement.id, "Ada");
+      markReconciled(statement.id, ADA);
     });
 
     configure({}, { ledgerBalance: () => 194975 });
 
-    const done = markReconciled(statement.id, "Ada");
+    /* With no ledgerAccounts hook the ledger account is called by its id. */
+    equal(reconcile(statement.id).ledgerAccountLabel, LEDGER_CASH);
 
-    equal(done.reconciledBy, "Ada");
+    const done = markReconciled(statement.id, ADA);
+
+    equal(done.reconciledByUserId, ADA);
     equal(done.reconciledAt !== null, true);
 
     /* A changed ending balance puts the statement back to not reconciled. */
     const changed = addStatement({
       accountId: account.id,
-      periodStart: "2026-12-01",
-      periodEnd: "2026-12-31",
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
       endingBalanceCents: 194900,
     });
 
     equal(changed.id, statement.id);
     equal(changed.reconciledAt, null);
+    equal(changed.reconciledByUserId, null);
+  });
+
+  test("each account kind is stored and read back as its enum value", () => {
+    for (const kind of Object.values(BankAccountKind)) {
+      const account = upsertAccount({ name: `One ${kind}`, kind });
+
+      equal(account.kind, kind);
+      equal(listAccounts().filter((each) => each.kind === kind).length, 1);
+    }
+
+    equal(
+      refusedByDatabase(() => {
+        upsertAccount({ name: "Loan", kind: "loan" as BankAccountKind });
+      }).includes("account_kind"),
+      true,
+    );
+  });
+
+  test("an account with nothing optional given reads back nulls, and null empties a field", () => {
+    const bare = upsertAccount({ name: "Bare", kind: BankAccountKind.Savings });
+
+    equal(
+      [bare.institution, bare.mask, bare.ledgerAccountId, bare.vendor, bare.vendorId, bare.openingBalanceOn],
+      [null, null, null, null, null, null],
+    );
+
+    const set = upsertAccount({ id: bare.id, name: "Bare", kind: BankAccountKind.Savings, ledgerAccountId: LEDGER_CARD, mask: "4242" });
+
+    equal([set.ledgerAccountId, set.mask], [LEDGER_CARD, "4242"]);
+
+    /* A field left out keeps its value, and null empties it. */
+    const kept = upsertAccount({ id: bare.id, name: "Bare", kind: BankAccountKind.Savings });
+    const emptied = upsertAccount({ id: bare.id, name: "Bare", kind: BankAccountKind.Savings, ledgerAccountId: null });
+
+    equal(kept.ledgerAccountId, LEDGER_CARD);
+    equal([emptied.ledgerAccountId, emptied.mask], [null, "4242"]);
+  });
+
+  test("the database refuses an account with an empty text, half a vendor link or a currency that is not a code", () => {
+    const base = { name: "Checking", kind: BankAccountKind.Checking };
+
+    refusedByDatabase(() => upsertAccount({ ...base, name: "" }));
+    refusedByDatabase(() => upsertAccount({ ...base, institution: "" }));
+    refusedByDatabase(() => upsertAccount({ ...base, mask: "" }));
+    refusedByDatabase(() => upsertAccount({ ...base, vendor: "plaid" }));
+    refusedByDatabase(() => upsertAccount({ ...base, vendor: "", vendorId: "" }));
+    refusedByDatabase(() => upsertAccount({ ...base, currency: "usd" }));
+    refusedByDatabase(() => upsertAccount({ ...base, currency: "DOLLARS" }));
+    equal(listAccounts().length, 0);
+
+    /* Two accounts may have no vendor link, and two may not share one. */
+    upsertAccount(base);
+    upsertAccount(base);
+    equal(listAccounts().length, 2);
+
+    refusedByDatabase(() => {
+      db.query`
+        update bankFeeds.accounts
+        set
+          vendor = 'plaid',
+          vendorId = 'acc_same'
+      `;
+    });
+  });
+
+  test("a transaction names a vendor and its id or a fingerprint, never both and never neither", () => {
+    collect();
+
+    const account = checking();
+    const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000 };
+
+    throws(() => recordTransactions(account.id, [row]));
+    throws(() => recordTransactions(account.id, [{ ...row, vendor: "plaid" }]));
+    throws(() => recordTransactions(account.id, [{ ...row, vendorId: "tx1" }]));
+    throws(() => recordTransactions(account.id, [{ ...row, vendor: "plaid", vendorId: "tx1", fingerprint: "f1" }]));
+    throws(() => recordTransactions(account.id, [{ ...row, fingerprint: "" }]));
+
+    /* The table refuses the same rows when they are written past recordTransactions. */
+    function insert(vendor: string | null, vendorId: string | null, fingerprint: string | null): string {
+      return refusedByDatabase(() => {
+        db.query`
+          insert into bankFeeds.transactions (
+            accountId,
+            postedOn,
+            description,
+            amountCents,
+            vendor,
+            vendorId,
+            fingerprint
+          ) values (
+            ${account.id},
+            '2026-12-01',
+            'Hosting',
+            -4000,
+            ${vendor}::text,
+            ${vendorId}::text,
+            ${fingerprint}::text
+          )
+        `;
+      });
+    }
+
+    equal(insert(null, null, null).includes("transactions_one_origin"), true);
+    equal(insert("plaid", "tx1", "f1").includes("transactions_one_origin"), true);
+    equal(insert("plaid", null, "f1").includes("transactions_vendor_pair"), true);
+    equal(insert("", "", null).includes("transactions_vendor_given"), true);
+    equal(insert(null, null, "").includes("transactions_fingerprint_given"), true);
+    equal(listTransactions({ accountId: account.id }).length, 0);
+
+    recordTransactions(account.id, [
+      { ...row, vendor: "plaid", vendorId: "tx1" },
+      { ...row, postedOn: "2026-12-02", fingerprint: "f1" },
+    ]);
+
+    /* The same vendor id, or the same fingerprint, is one row per account. */
+    equal(insert("plaid", "tx1", null).includes("transactions_vendor"), true);
+    equal(insert(null, null, "f1").includes("transactions_fingerprint"), true);
+
+    const stored = listTransactions({ accountId: account.id });
+
+    equal(stored.map((t) => [t.vendor, t.vendorId, t.fingerprint]), [[null, null, "f1"], ["plaid", "tx1", null]]);
+    equal(listTransactions({ vendor: "plaid" }).map((t) => t.vendorId), ["tx1"]);
+    equal(listTransactions({ vendor: null }).map((t) => t.fingerprint), ["f1"]);
+  });
+
+  test("the database keeps a possible duplicate on its transaction's account and its status in step with its decision", () => {
+    collect();
+
+    const account = checking();
+    const other = upsertAccount({ name: "Savings", kind: BankAccountKind.Savings });
+
+    recordTransactions(account.id, [
+      { postedOn: "2026-12-03", description: "Coffee Cart", amountCents: -500, vendor: "plaid", vendorId: "c1" },
+    ]);
+
+    recordTransactions(account.id, [
+      { postedOn: "2026-12-03", description: "COFFEE CART 114", amountCents: -500, fingerprint: "f1" },
+    ]);
+
+    const held = listPossibleDuplicates(account.id)[0];
+
+    equal(held.status, DuplicateStatus.Open);
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          update bankFeeds.possibleDuplicates
+          set accountId = ${other.id}
+          where id = ${held.id}
+        `;
+      }).includes("possible_duplicates_transaction_account"),
+      true,
+    );
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          update bankFeeds.possibleDuplicates
+          set status = ${DuplicateStatus.Confirmed}
+          where id = ${held.id}
+        `;
+      }).includes("possible_duplicates_decided"),
+      true,
+    );
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          update bankFeeds.possibleDuplicates
+          set decidedByUserId = ${ADA}::uuid
+          where id = ${held.id}
+        `;
+      }).includes("possible_duplicates_decided_by"),
+      true,
+    );
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          update bankFeeds.possibleDuplicates
+          set status = 'maybe'
+          where id = ${held.id}
+        `;
+      }).includes("duplicate_status"),
+      true,
+    );
+
+    /* A decision recorded with no user is allowed. */
+    confirmDuplicate(held.id);
+    equal(listPossibleDuplicates(account.id).length, 0);
+
+    /* An account with transactions is not deleted. */
+    refusedByDatabase(() => {
+      db.query`
+        delete from bankFeeds.accounts
+        where id = ${account.id}
+      `;
+    });
+  });
+
+  test("the database refuses a statement whose period ends before it starts or that names who reconciled it while open", () => {
+    const account = checking();
+
+    throws(() => {
+      addStatement({ accountId: account.id, periodStartsOn: "2026-12-31", periodEndsOn: "2026-12-01", endingBalanceCents: 0 });
+    });
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          insert into bankFeeds.statements (
+            accountId,
+            periodStartsOn,
+            periodEndsOn,
+            endingBalanceCents
+          ) values (
+            ${account.id},
+            '2026-12-31',
+            '2026-12-01',
+            0
+          )
+        `;
+      }).includes("statements_period_order"),
+      true,
+    );
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
+      endingBalanceCents: 0,
+    });
+
+    equal(
+      refusedByDatabase(() => {
+        db.query`
+          update bankFeeds.statements
+          set reconciledByUserId = ${ADA}::uuid
+          where id = ${statement.id}
+        `;
+      }).includes("statements_reconciled_by"),
+      true,
+    );
+
+    /* Marked with no user, the statement is reconciled by nobody the app knows. */
+    const done = markReconciled(statement.id);
+
+    equal(done.reconciledAt !== null, true);
+    equal(done.reconciledByUserId, null);
+  });
+
+  test("the account page offers the app's ledger accounts, and the settings form sets and empties the ledger account", () => {
+    configure({}, {
+      authorize: () => {},
+      ledgerAccounts: () => [
+        { id: LEDGER_CASH, label: "1010 Operating cash" },
+        { id: LEDGER_CARD, label: "2010 Company card" },
+      ],
+    });
+
+    const account = checking();
+    const data = loadAccount(request({ id: account.id }), response);
+
+    equal(data.ledgerAccounts!.map((each) => each.label), ["1010 Operating cash", "2010 Company card"]);
+    equal(data.summary.account.ledgerAccountId, null);
+
+    const html = new Account({ data }).toHtml();
+
+    equal(html.includes("1010 Operating cash"), true);
+    equal(html.includes(`value='${LEDGER_CARD}'`), true);
+
+    const saved = saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CARD });
+
+    equal(saved.summary.account.ledgerAccountId, LEDGER_CARD);
+
+    const emptied = saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: "" });
+
+    equal(emptied.summary.account.ledgerAccountId, null);
+
+    /* With no hook the page has no list, and the form shows the id as text. */
+    configure({}, { authorize: () => {} });
+    saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CASH });
+
+    const plain = loadAccount(request({ id: account.id }), response);
+
+    equal(plain.ledgerAccounts, null);
+    equal(new Account({ data: plain }).toHtml().includes(`value='${LEDGER_CASH}'`), true);
+  });
+
+  test("the rpc functions record the current user's id, and the statement page shows the name the app gives it", () => {
+    configure({}, {
+      authorize: () => {},
+      currentUserId: () => ADA,
+      userName: (userId) => (userId === ADA ? "Ada Okafor" : ""),
+    });
+
+    const account = checking();
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
+      endingBalanceCents: 0,
+    });
+
+    const data = markStatementReconciled(statement.id);
+
+    equal(data.reconciliation.statement.reconciledByUserId, ADA);
+    equal(data.reconciledByName, "Ada Okafor");
+    equal(new Statement({ data }).toHtml().includes("Ada Okafor"), true);
+
+    /* With no userName hook the page names nobody. */
+    configure({}, { authorize: () => {} });
+    equal(loadStatement(request({ statementId: statement.id }), response).reconciledByName, "");
   });
 
   test("exportMonthCsv writes the month's transactions with the raw row", () => {
@@ -429,10 +799,11 @@ test("bank feeds", () => {
 
     const rows = parseCsv(exportMonthCsv(account.id, "2026-12"));
 
-    equal(rows[0], ["postedOn", "description", "amount", "status", "source", "sourceId", "raw"]);
+    equal(rows[0], ["postedOn", "description", "amount", "status", "vendor", "vendorId", "fingerprint", "raw"]);
     equal(rows.length, 6);
-    equal(rows[1].slice(0, 5), ["2026-12-01", "CHECK", "-250.25", "posted", "csv"]);
-    equal(JSON.parse(rows[1][6]).checkNumber, "1042");
+    equal(rows[1].slice(0, 6), ["2026-12-01", "CHECK", "-250.25", "posted", "", ""]);
+    equal(rows[1][6], "2026-12-01|-25025|CHECK|1");
+    equal(JSON.parse(rows[1][7]).checkNumber, "1042");
   });
 
   test("a page refuses when the app passed no authorize hook", () => {
@@ -447,7 +818,7 @@ test("bank feeds", () => {
     configure({}, { authorize: () => true });
 
     equal(loadAccounts(request({}), response).accounts.length, 0);
-    equal(addAccount({ name: "Savings", institution: "", mask: "", kind: "savings" }).accounts.length, 1);
+    equal(addAccount({ name: "Savings", institution: "", mask: "", kind: BankAccountKind.Savings }).accounts.length, 1);
   });
 
   test("a hook that refuses Read refuses the four pages and no other action", () => {
@@ -455,8 +826,8 @@ test("bank feeds", () => {
 
     const statement = addStatement({
       accountId: account.id,
-      periodStart: "2026-12-01",
-      periodEnd: "2026-12-31",
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
       endingBalanceCents: 0,
     });
 
@@ -468,7 +839,7 @@ test("bank feeds", () => {
     refused(() => loadStatement(request({ statementId: statement.id }), response));
     
     /* An action the hook allows is not refused. */
-    saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountCode: "" });
+    saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountId: "" });
   });
 
   test("a hook that refuses Import refuses the CSV drop and the duplicate decision and no other action", () => {
@@ -488,8 +859,8 @@ test("bank feeds", () => {
 
     refuse(BankFeedsAction.ManageAccounts);
 
-    refused(() => addAccount({ name: "Savings", institution: "", mask: "", kind: "savings" }));
-    refused(() => saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountCode: "" }));
+    refused(() => addAccount({ name: "Savings", institution: "", mask: "", kind: BankAccountKind.Savings }));
+    refused(() => saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountId: "" }));
     equal(listAccounts().length, 1);
     
     /* An action the hook allows is not refused. */
@@ -501,14 +872,14 @@ test("bank feeds", () => {
 
     const statement = addStatement({
       accountId: account.id,
-      periodStart: "2026-12-01",
-      periodEnd: "2026-12-31",
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
       endingBalanceCents: 0,
     });
 
     refuse(BankFeedsAction.Reconcile);
 
-    const form = { accountId: account.id, periodStart: "2026-11-01", periodEnd: "2026-11-30", endingBalance: "0.00" };
+    const form = { accountId: account.id, periodStartsOn: "2026-11-01", periodEndsOn: "2026-11-30", endingBalance: "0.00" };
 
     refused(() => saveStatement(form));
     refused(() => markStatementReconciled(statement.id));
@@ -545,8 +916,8 @@ test("bank feeds", () => {
 
     const statement = addStatement({
       accountId: account.id,
-      periodStart: "2026-12-01",
-      periodEnd: "2026-12-31",
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
       endingBalanceCents: 93975,
     });
 

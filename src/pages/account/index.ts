@@ -5,9 +5,10 @@ import {
   BankFeedsAction,
   BankTransaction,
   CsvFileResult,
+  LedgerAccountOption,
   PossibleDuplicate,
 } from "../../models";
-import { accountSummaries, listPossibleDuplicates, listTransactions } from "../../services";
+import { accountSummaries, ledgerAccountOptions, listPossibleDuplicates, listTransactions } from "../../services";
 
 /* The most transactions the account page lists, newest first. */
 const ACCOUNT_PAGE_ROWS = 500;
@@ -22,6 +23,13 @@ export interface AccountData {
   summary: AccountSummary;
   transactions: BankTransaction[];
   duplicates: PossibleDuplicate[];
+
+  /**
+   * The ledger accounts the settings form offers, from the app's
+   * ledgerAccounts hook. Null with no hook, and the form then shows the
+   * ledger account's id as text.
+   */
+  ledgerAccounts: LedgerAccountOption[] | null;
 
   /** What the last CSV drop did, per file. Empty when the page is first opened. */
   results: CsvFileResult[];
@@ -47,6 +55,7 @@ export function accountData(accountId: string, results: CsvFileResult[] = []): A
     summary,
     transactions: listTransactions({ accountId, limit: ACCOUNT_PAGE_ROWS }),
     duplicates: listPossibleDuplicates(accountId),
+    ledgerAccounts: ledgerAccountOptions(),
     results,
   };
 }

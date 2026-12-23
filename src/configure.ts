@@ -1,5 +1,5 @@
 import { ForbiddenError } from "@elements/app";
-import { BankAccount, BankFeedsAction, BankTransaction } from "./models";
+import { BankAccount, BankFeedsAction, BankTransaction, LedgerAccountOption } from "./models";
 
 /**
  * Plain values from the app's config.jsoc, passed as `config.bankFeeds`.
@@ -38,15 +38,28 @@ export interface BankFeedsHooks {
   onTransactionRemoved?: (transaction: BankTransaction, account: BankAccount) => void | Promise<void>;
 
   /**
-   * The balance in whole cents of the app's ledger account with the code,
-   * at the end of the day `asOf` ("2026-11-30"). The sign is the bank's:
-   * money in the account is positive, and a balance owed on a card is
-   * negative.
+   * The balance in whole cents of the app's ledger account with the id, at
+   * the end of the day `asOf` ("2026-11-30"). The sign is the bank's: money
+   * in the account is positive, and a balance owed on a card is negative.
    */
-  ledgerBalance?: (ledgerAccountCode: string, asOf: string) => number | Promise<number>;
+  ledgerBalance?: (ledgerAccountId: string, asOf: string) => number | Promise<number>;
 
-  /** The name recorded as `reconciledBy` when a person marks a statement reconciled. */
-  currentUserName?: () => string | Promise<string>;
+  /**
+   * The app's ledger accounts a bank account can be set to. With it, the
+   * account page's settings form shows a select of the labels. Without it,
+   * the form shows the ledger account's id as text.
+   */
+  ledgerAccounts?: () => LedgerAccountOption[];
+
+  /**
+   * The id of the current user, recorded as `reconciledByUserId` when a
+   * person marks a statement reconciled and as `decidedByUserId` when a
+   * person decides a possible duplicate. Null, or no hook, records no user.
+   */
+  currentUserId?: () => string | null | Promise<string | null>;
+
+  /** The name of the app's user with the id, which the statement page shows beside "Reconciled". */
+  userName?: (userId: string) => string | Promise<string>;
 
   /**
    * Decides whether the current session may take the action. It throws to
