@@ -1,42 +1,48 @@
-import { Table, TableCell, TableHead } from "@elements/ui/table";
+import "./style.css";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@elements/ui/item";
 import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../models";
 
+/* The bank, the last digits and the kind of an account, such as "Test Bank 0001, checking". */
+function aboutWords(each: AccountSummary): string {
+  return [accountLabel(each.account), each.account.kind].filter((part) => part !== "").join(", ");
+}
+
+/* How many transactions an account holds, such as "1 transaction" or "1,204 transactions". */
+function transactionWords(count: number): string {
+  return count === 1 ? "1 transaction" : `${count.toLocaleString("en-US")} transactions`;
+}
+
+/* The day of an account's last import, or "" for an account with none. */
+function importWords(each: AccountSummary): string {
+  const day = formatDay(each.lastImportAt);
+
+  return day === "" ? "" : `Last import ${day}`;
+}
+
 /**
- * The bank accounts as a table: each account, its kind, its balance, the
- * number of its transactions and the day of its last import. `account`
- * returns the link to the page of the account with an id, and each
- * account's name is that link.
+ * The bank accounts as a list: each account's name, under it its bank, the
+ * last digits of its number and its kind, and at the row's end the number
+ * of its transactions, the day of its last import and its balance.
+ * `account` returns the link to the page of the account with an id, and
+ * each account's name is that link.
  */
 <AccountList (
   accounts: AccountSummary[],
   account: (id: string) => string,
 )>
-  <Table label="Bank accounts" class="bank-feeds-account-list">
-    <table>
-      <thead>
-        <tr>
-          <TableHead>Account</TableHead>
-          <TableHead>Bank</TableHead>
-          <TableHead>Kind</TableHead>
-          <TableHead align="end">Transactions</TableHead>
-          <TableHead>Last import</TableHead>
-          <TableHead align="end">Balance</TableHead>
-        </tr>
-      </thead>
-      <tbody>
-        <tr e:for={each of accounts}>
-          <TableCell>
-            <a class="link-action" href={account(each.account.id)}>
-              {each.account.name}
-            </a>
-          </TableCell>
-          <TableCell class="text-ink-soft tabular">{accountLabel(each.account)}</TableCell>
-          <TableCell>{each.account.kind}</TableCell>
-          <TableCell align="end">{each.transactions}</TableCell>
-          <TableCell class="text-ink-soft tabular">{formatDay(each.lastImportAt)}</TableCell>
-          <TableCell align="end">{formatMoney(each.balanceCents, each.account.currency)}</TableCell>
-        </tr>
-      </tbody>
-    </table>
-  </Table>
+  <ItemGroup label="Bank accounts" class="bank-feeds-account-list">
+    <Item e:for={each of accounts} size="sm" class="bank-feeds-account-list-row">
+      <ItemContent>
+        <ItemTitle>
+          <a class="link-action" href={account(each.account.id)}>{each.account.name}</a>
+        </ItemTitle>
+        <ItemDescription e:if={aboutWords(each) !== ""}>{aboutWords(each)}</ItemDescription>
+      </ItemContent>
+      <ItemActions class="bank-feeds-account-list-facts">
+        <span class="bank-feeds-account-list-fact">{transactionWords(each.transactions)}</span>
+        <span class="bank-feeds-account-list-fact">{importWords(each)}</span>
+        <span class="bank-feeds-account-list-balance">{formatMoney(each.balanceCents, each.account.currency)}</span>
+      </ItemActions>
+    </Item>
+  </ItemGroup>
 </AccountList>

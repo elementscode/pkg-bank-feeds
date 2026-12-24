@@ -1,0 +1,46 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
+@layer templates {
+  /* An account is one row of the list, with a soft rule between it and the
+     account over it. Inside a table frame it is set in from the frame's
+     edges as a table's cells are. */
+  .bank-feeds-account-list .bank-feeds-account-list-row.item {
+    --item-pad: var(--space-3) var(--table-frame-spacing, var(--space-3));
+
+    border-radius: 0;
+  }
+
+  .bank-feeds-account-list-row + .bank-feeds-account-list-row {
+    border-block-start-color: var(--rule-soft, var(--rule));
+  }
+
+  /* The facts at the row's end wrap under one another on a narrow screen. */
+  .bank-feeds-account-list .bank-feeds-account-list-facts {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1) var(--space-5);
+  }
+
+  /* Each fact keeps the room of its longest text and ends at one edge,
+     so the facts of every row stand under one another whether or not an
+     account has been imported. */
+  .bank-feeds-account-list-fact {
+    min-width: 10.5rem;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  /* The balance is the figure the list is read for. Balances end at one
+     edge, in digits of one width. */
+  .bank-feeds-account-list-balance {
+    min-width: 7.5rem;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+}
