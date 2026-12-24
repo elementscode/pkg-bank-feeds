@@ -1,4 +1,4 @@
-import { File, ForbiddenError, NotFoundError, Request, Response, test, equal, throws, db } from "@elements/app";
+import { File, ForbiddenError, NotFoundError, Request, Response, test, equal, throws, db, session } from "@elements/app";
 import { configure } from "./configure";
 import { parseCsv, readBankCsv } from "./csv";
 import {
@@ -44,6 +44,9 @@ import {
   removeTransaction,
   upsertAccount,
 } from "./services";
+
+/* The id of the user each test signs in as: the package refuses every page and rpc function for nobody. */
+const SIGNED_IN = "00000000-0000-4000-8000-0000000000aa";
 
 /* The Wells Fargo download: no header row, every cell quoted. Invented rows. */
 const WELLS_FARGO = [
@@ -164,6 +167,8 @@ function collect(): Reported {
 
 test("bank feeds", () => {
   test("parseCents reads amounts as banks write them", () => {
+    session.login(SIGNED_IN);
+
     equal(parseCents("-4,330.64"), -433064);
     equal(parseCents("$12"), 1200);
     equal(parseCents("(8.40)"), -840);
@@ -172,10 +177,14 @@ test("bank feeds", () => {
   });
 
   test("parseCsv keeps commas, quotes and line breaks inside a quoted cell", () => {
+    session.login(SIGNED_IN);
+
     equal(parseCsv('a,"b, ""c""\nd",e\r\n\r\nf,g\n'), [["a", 'b, "c"\nd', "e"], ["f", "g"]]);
   });
 
   test("the Wells Fargo download is read without a header", () => {
+    session.login(SIGNED_IN);
+
     const file = readBankCsv(WELLS_FARGO);
 
     equal(file.layout, "wells-fargo");
@@ -187,6 +196,8 @@ test("bank feeds", () => {
   });
 
   test("a header row names the columns, and a pending row is marked", () => {
+    session.login(SIGNED_IN);
+
     const file = readBankCsv(WITH_HEADER);
 
     equal(file.layout, "header");
@@ -196,6 +207,8 @@ test("bank feeds", () => {
   });
 
   test("debit and credit columns become one signed amount", () => {
+    session.login(SIGNED_IN);
+
     const file = readBankCsv(DEBIT_CREDIT);
 
     equal(file.rows.map((row) => row.amountCents), [-90000, 3510]);
@@ -203,12 +216,16 @@ test("bank feeds", () => {
   });
 
   test("a file with no date column is refused", () => {
+    session.login(SIGNED_IN);
+
     throws(() => {
       readBankCsv("Name,Amount\nRent,900.00\n");
     });
   });
 
   test("importing a file twice adds nothing, and equal rows on one day are two rows", () => {
+    session.login(SIGNED_IN);
+
     collect();
 
     const account = checking();
@@ -222,6 +239,8 @@ test("bank feeds", () => {
   });
 
   test("a pending row in a file is not imported", () => {
+    session.login(SIGNED_IN);
+
     collect();
 
     const account = checking();
@@ -232,6 +251,8 @@ test("bank feeds", () => {
   });
 
   test("a posted transaction is reported once, with its account", () => {
+    session.login(SIGNED_IN);
+
     const reported = collect();
     const account = checking();
     const row = { postedOn: "2026-12-01", description: "Hosting", amountCents: -4000, vendor: "plaid", vendorId: "tx1" };
@@ -249,6 +270,8 @@ test("bank feeds", () => {
   });
 
   test("a pending transaction is stored and reported only when it posts", () => {
+    session.login(SIGNED_IN);
+
     const reported = collect();
     const account = checking();
     const row = { postedOn: "2026-12-01", description: "Lunch", amountCents: -1500, vendor: "plaid", vendorId: "tx2" };
@@ -268,6 +291,8 @@ test("bank feeds", () => {
   });
 
   test("a reported transaction that changes is passed to onTransactionChanged with the previous row", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
     const previous: BankTransaction[] = [];
     const changed: BankTransaction[] = [];
@@ -289,6 +314,8 @@ test("bank feeds", () => {
   });
 
   test("a throw from onTransaction rolls back the row", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     configure({}, {
@@ -307,6 +334,8 @@ test("bank feeds", () => {
   });
 
   test("an async onTransaction hook can write in the same transaction", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     configure({}, {
@@ -327,6 +356,8 @@ test("bank feeds", () => {
   });
 
   test("removeTransaction removes a pending row, and reports a removed posted row", () => {
+    session.login(SIGNED_IN);
+
     const reported = collect();
     const account = checking();
 
@@ -344,6 +375,8 @@ test("bank feeds", () => {
   });
 
   test("a CSV row that matches a transaction from another source is held, then confirmed or rejected", () => {
+    session.login(SIGNED_IN);
+
     const reported = collect();
     const account = checking();
 
@@ -414,6 +447,8 @@ test("bank feeds", () => {
   });
 
   test("a vendor account takes over the CSV account with the same mask and kind", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     const linked = upsertAccount({
@@ -439,6 +474,8 @@ test("bank feeds", () => {
   });
 
   test("a vendor account at another bank does not take over a CSV account with the same mask and kind", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     const other = upsertAccount({
@@ -466,11 +503,15 @@ test("bank feeds", () => {
   });
 
   test("an amount is written in its account's currency", () => {
+    session.login(SIGNED_IN);
+
     equal(formatMoney(-25025), "($250.25)");
     equal(formatMoney(120000, "EUR"), "€1,200.00");
   });
 
   test("the account page of an id no account has is not found", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const err = throws(() => {
@@ -481,6 +522,8 @@ test("bank feeds", () => {
   });
 
   test("the reconcile page reads one page of the statements, the latest period first", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const account = checking();
@@ -517,6 +560,8 @@ test("bank feeds", () => {
   });
 
   test("reconcile compares the statement with the feed and the ledger", () => {
+    session.login(SIGNED_IN);
+
     const account = upsertAccount({
       name: "Checking",
       kind: BankAccountKind.Checking,
@@ -588,6 +633,8 @@ test("bank feeds", () => {
   });
 
   test("each account kind is stored and read back as its enum value", () => {
+    session.login(SIGNED_IN);
+
     for (const kind of Object.values(BankAccountKind)) {
       const account = upsertAccount({ name: `One ${kind}`, kind });
 
@@ -604,6 +651,8 @@ test("bank feeds", () => {
   });
 
   test("an account with nothing optional given reads back nulls, and null empties a field", () => {
+    session.login(SIGNED_IN);
+
     const bare = upsertAccount({ name: "Bare", kind: BankAccountKind.Savings });
 
     equal(
@@ -624,6 +673,8 @@ test("bank feeds", () => {
   });
 
   test("the database refuses an account with an empty text, half a vendor link or a currency that is not a code", () => {
+    session.login(SIGNED_IN);
+
     const base = { name: "Checking", kind: BankAccountKind.Checking };
 
     refusedByDatabase(() => upsertAccount({ ...base, name: "" }));
@@ -651,6 +702,8 @@ test("bank feeds", () => {
   });
 
   test("a transaction names a vendor and its id or a fingerprint, never both and never neither", () => {
+    session.login(SIGNED_IN);
+
     collect();
 
     const account = checking();
@@ -711,6 +764,8 @@ test("bank feeds", () => {
   });
 
   test("the database keeps a possible duplicate on its transaction's account and its status in step with its decision", () => {
+    session.login(SIGNED_IN);
+
     collect();
 
     const account = checking();
@@ -790,6 +845,8 @@ test("bank feeds", () => {
   });
 
   test("the database refuses a statement whose period ends before it starts or that names who reconciled it while open", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     throws(() => {
@@ -841,6 +898,8 @@ test("bank feeds", () => {
   });
 
   test("the account page offers the app's ledger accounts, and the settings form sets and empties the ledger account", () => {
+    session.login(SIGNED_IN);
+
     configure({}, {
       authorize: () => true,
       ledgerAccounts: () => [
@@ -899,6 +958,8 @@ test("bank feeds", () => {
   });
 
   test("the rpc functions record the current user's id, and the statement page shows the name the app gives it", () => {
+    session.login(SIGNED_IN);
+
     configure({}, {
       authorize: () => true,
       currentUserId: () => ADA,
@@ -926,6 +987,8 @@ test("bank feeds", () => {
   });
 
   test("a page refuses when the app passed no authorize hook", () => {
+    session.login(SIGNED_IN);
+
     configure({}, {});
 
     const err = throws(() => {
@@ -936,6 +999,8 @@ test("bank feeds", () => {
   });
 
   test("a hook that takes no argument is accepted and allows every action", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     equal(loadAccounts(request({}), response).accounts.length, 0);
@@ -943,6 +1008,8 @@ test("bank feeds", () => {
   });
 
   test("a hook that refuses Read refuses the four pages and no other action", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     const statement = addStatement({
@@ -964,6 +1031,8 @@ test("bank feeds", () => {
   });
 
   test("a hook that refuses Import refuses the CSV drop and the duplicate decision and no other action", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     refuse(BankFeedsAction.Import);
@@ -976,6 +1045,8 @@ test("bank feeds", () => {
   });
 
   test("a hook that refuses ManageAccounts refuses adding an account and saving its settings and no other action", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     refuse(BankFeedsAction.ManageAccounts);
@@ -989,6 +1060,8 @@ test("bank feeds", () => {
   });
 
   test("a hook that refuses Reconcile refuses saving a statement and marking it reconciled and no other action", () => {
+    session.login(SIGNED_IN);
+
     const account = checking();
 
     const statement = addStatement({
@@ -1010,6 +1083,8 @@ test("bank feeds", () => {
   });
 
   test("dropped files are imported one by one, and a file that cannot be read is refused with its reason", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const account = checking();
@@ -1029,6 +1104,8 @@ test("bank feeds", () => {
   });
 
   test("every link a page renders comes from its links, or is a query on the same page", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const account = checking();
@@ -1090,6 +1167,8 @@ test("bank feeds", () => {
   });
 
   test("an app with no reconcile page passes null, and neither page draws the Reconcile button", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const account = checking();

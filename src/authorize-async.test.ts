@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, test, equal } from "@elements/app";
+import { ForbiddenError, Request, Response, test, equal, session } from "@elements/app";
 import { configure } from "./configure";
 import { BankAccountKind } from "./models";
 import loadAccount from "./pages/account";
@@ -14,6 +14,9 @@ import {
   saveStatement,
 } from "./rpc";
 import { listAccounts, listStatements, upsertAccount } from "./services";
+
+/* The id of the user each test signs in as: the package refuses every page and rpc function for nobody. */
+const SIGNED_IN = "00000000-0000-4000-8000-0000000000aa";
 
 const NO_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -48,6 +51,8 @@ async function thrown(call: () => unknown): Promise<string> {
    share the hooks that configure() sets. */
 test("an async authorize hook", () => {
   test("a hook that refuses after a wait refuses every page and every rpc function, and nothing is written", async () => {
+    session.login(SIGNED_IN);
+
     const account = upsertAccount({ name: "Checking", institution: null, mask: null, kind: BankAccountKind.Checking });
 
     // A hook that reads the user's roles from the database answers late.
@@ -101,6 +106,8 @@ test("an async authorize hook", () => {
   });
 
   test("a hook that returns nothing refuses", async () => {
+    session.login(SIGNED_IN);
+
     // A hook written for the old rule, where only a throw refused, allows nothing.
     configure({}, { authorize: (() => {}) as unknown as () => boolean });
 
@@ -108,6 +115,8 @@ test("an async authorize hook", () => {
   });
 
   test("an async hook that returns true allows", async () => {
+    session.login(SIGNED_IN);
+
     configure({}, {
       authorize: async () => {
         await Promise.resolve();
@@ -120,6 +129,8 @@ test("an async authorize hook", () => {
   });
 
   test("an async hook that returns false refuses", async () => {
+    session.login(SIGNED_IN);
+
     configure({}, {
       authorize: async () => {
         await Promise.resolve();

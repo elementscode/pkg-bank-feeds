@@ -1,9 +1,12 @@
-import { Request, Response, test, equal } from "@elements/app";
+import { Request, Response, test, equal, session } from "@elements/app";
 import { configure } from "./configure";
 import { BankAccountKind } from "./models";
 import loadAccount from "./pages/account";
 import { Account } from "./pages/account/template";
 import { PAGE_SIZE, listTransactions, pageTransactions, recordTransactions, upsertAccount } from "./services";
+
+/* The id of the user each test signs in as: the package refuses every page and rpc function for nobody. */
+const SIGNED_IN = "00000000-0000-4000-8000-0000000000aa";
 
 const response = {} as Response;
 
@@ -38,6 +41,8 @@ function accountWithTransactions(): string {
 
 test("bank feeds paging", () => {
   test("the pages of an account's transactions hold every transaction once, in the order of the whole list", () => {
+    session.login(SIGNED_IN);
+
     configure();
 
     const accountId = accountWithTransactions();
@@ -60,6 +65,8 @@ test("bank feeds paging", () => {
   });
 
   test("a page after the last page is the last page, and another account's transactions are not counted", () => {
+    session.login(SIGNED_IN);
+
     configure();
 
     const accountId = accountWithTransactions();
@@ -76,6 +83,8 @@ test("bank feeds paging", () => {
   });
 
   test("the search keeps the transactions whose description contains the text, in any case, and reads % as itself", () => {
+    session.login(SIGNED_IN);
+
     configure();
 
     const accountId = accountWithTransactions();
@@ -88,6 +97,8 @@ test("bank feeds paging", () => {
   });
 
   test("the account page reads the search and the page from the query and links each page", () => {
+    session.login(SIGNED_IN);
+
     configure({}, { authorize: () => true });
 
     const accountId = accountWithTransactions();

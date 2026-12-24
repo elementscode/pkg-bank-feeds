@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@elements/app";
+import { ForbiddenError, session } from "@elements/app";
 import { BankAccount, BankFeedsAction, BankTransaction, LedgerAccountOption } from "./models";
 
 /**
@@ -98,8 +98,25 @@ export function authorize(action: BankFeedsAction): void {
   throw new Error("@elements/bank-feeds: authorize() is called through authorizeAsync().");
 }
 
-/** @server */
+/*
+ * The actions a person who is not signed in may ask the app's hook for. The
+ * package has none: every page and every `@rpc` function reads or writes
+ * the business's bank accounts, so each one needs a signed-in user.
+ */
+const PUBLIC_ACTIONS: BankFeedsAction[] = [];
+
+/**
+ * With nobody signed in, an action that is not in PUBLIC_ACTIONS is refused
+ * here, before the app's hook is called, so a hook that answers `true` for
+ * every caller still allows nothing to a visitor.
+ *
+ * @server
+ */
 export async function authorizeAsync(action: BankFeedsAction): Promise<void> {
+  if (!session.isLoggedIn() && !PUBLIC_ACTIONS.includes(action)) {
+    throw new ForbiddenError();
+  }
+
   if (!hooks.authorize) {
     throw new ForbiddenError("@elements/bank-feeds: pass an authorize function to bankFeeds.configure().");
   }
