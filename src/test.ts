@@ -598,7 +598,7 @@ test("bank feeds", () => {
     equal(
       refusedByDatabase(() => {
         upsertAccount({ name: "Loan", kind: "loan" as BankAccountKind });
-      }).includes("account_kind"),
+      }).includes("accounts_kind_check"),
       true,
     );
   });
@@ -761,14 +761,18 @@ test("bank feeds", () => {
       true,
     );
 
+    /* A status outside the list, with the time a decided row has, so the
+       list is the one rule the row breaks. */
     equal(
       refusedByDatabase(() => {
         db.query`
           update bankFeeds.possibleDuplicates
-          set status = 'maybe'
+          set
+            status = 'maybe',
+            decidedAt = now()
           where id = ${held.id}
         `;
-      }).includes("duplicate_status"),
+      }).includes("possible_duplicates_status_check"),
       true,
     );
 

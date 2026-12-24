@@ -13,7 +13,11 @@ export enum BankFeedsAction {
   Reconcile,
 }
 
-/** What a bank account is. The values are the labels of the Postgres type bankFeeds.accountKind. */
+/**
+ * What a bank account is. The values are the ones the check constraint
+ * accountsKindCheck allows in bankFeeds.accounts.kind, and a test compares
+ * the two lists.
+ */
 export enum BankAccountKind {
   Checking = "checking",
   Savings = "savings",
@@ -178,8 +182,9 @@ export interface TransactionFilter {
 }
 
 /**
- * Where a possible duplicate stands. The values are the labels of the
- * Postgres type bankFeeds.duplicateStatus.
+ * Where a possible duplicate stands. The values are the ones the check
+ * constraint possibleDuplicatesStatusCheck allows in
+ * bankFeeds.possibleDuplicates.status, and a test compares the two lists.
  */
 export enum DuplicateStatus {
   /** Waiting for a person. */

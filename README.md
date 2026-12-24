@@ -244,9 +244,9 @@ Schema `bankFeeds`. Every table also has `id`, `createdAt` and `updatedAt`.
   deleted.
 - A column that can be empty holds null, never `''`.
 
-## Enums
+## Values
 
-| Postgres type | TypeScript `enum` | Values |
+| Column | TypeScript enum | Values |
 |---|---|---|
-| `bankFeeds.accountKind` | `BankAccountKind` | `checking`, `savings`, `card` |
-| `bankFeeds.duplicateStatus` | `DuplicateStatus` | `open`, `confirmed`, `rejected` |
+| `accounts.kind` | `BankAccountKind` | `checking`, `savings`, `card` |
+| `possibleDuplicates.status` | `DuplicateStatus` | `open`, `confirmed`, `rejected` |

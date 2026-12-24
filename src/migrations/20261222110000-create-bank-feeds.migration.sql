@@ -15,25 +15,6 @@
 
 create schema if not exists bankFeeds;
 
-do $$
-begin
-  create type bankFeeds.accountKind as enum ('checking', 'savings', 'card');
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- open: waiting for a person. confirmed: it is the same transaction, and
--- the row stays out. rejected: it is a different transaction, and the row
--- was stored in bankFeeds.transactions.
-do $$
-begin
-  create type bankFeeds.duplicateStatus as enum ('open', 'confirmed', 'rejected');
-exception
-  when duplicate_object then null;
-end;
-$$;
-
 create or replace function bankFeeds.touchUpdatedAt()
 returns trigger
 language plpgsql
@@ -57,7 +38,12 @@ create table if not exists bankFeeds.accounts (
 
   -- The last four digits of the account number. Null when not given.
   mask text,
-  kind bankFeeds.accountKind not null,
+
+  -- What the account is. The list is the values of BankAccountKind in
+  -- src/models.ts.
+  kind text not null constraint accountsKindCheck check (
+    kind in ('checking', 'savings', 'card')
+  ),
 
   -- The ISO 4217 code, in capitals.
   currency text not null default 'USD',
@@ -189,7 +175,14 @@ create table if not exists bankFeeds.possibleDuplicates (
 
   -- The CSV row or the vendor's object, exactly as received. An archive.
   raw jsonb not null default '{}'::jsonb,
-  status bankFeeds.duplicateStatus not null default 'open',
+
+  -- open: waiting for a person. confirmed: it is the same transaction, and
+  -- the row stays out. rejected: it is a different transaction, and the row
+  -- was stored in bankFeeds.transactions. The list is the values of
+  -- DuplicateStatus in src/models.ts.
+  status text not null default 'open' constraint possibleDuplicatesStatusCheck check (
+    status in ('open', 'confirmed', 'rejected')
+  ),
   decidedAt timestamptz,
 
   -- The id of the app's user who decided. A plain id the app fills, not a
