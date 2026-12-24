@@ -131,33 +131,33 @@ app with `@elements/bank-feeds`.
 ## Exports
 
 Each function has the `@server` build tag and is imported from
-`@elements/bank-feeds`. None asks `authorize`: the `@rpc` functions under
-Permissions do. A day is text such as `"2026-12-14"`. A `BankAccount`, a
-`BankTransaction` and a `Statement` have `id` and the columns of their table.
+`@elements/bank-feeds`. The `@rpc` functions are under Permissions. A day is
+text such as `"2026-12-14"`. A `BankAccount`, a `BankTransaction` and a
+`Statement` have `id` and the columns of their table.
 
-| Function | Result |
-|---|---|
-| `upsertAccount(account: NewBankAccount): BankAccount` | Adds an account or changes the stored one. A `NewBankAccount` is `{ name, kind, institution?, mask?, currency?, ledgerAccountId?, openingBalanceCents?, openingBalanceOn?, id?, vendor?, vendorId? }`, with `kind` a `BankAccountKind`. An account with a `vendor` and `vendorId` takes over a stored account with the same mask and kind and no vendor, when the two name the same bank or one names no bank. |
-| `listAccounts(): BankAccount[]` | Every account. |
-| `findAccount(id): BankAccount` | The account with an id. |
-| `accountSummaries(): AccountSummary[]` | Every account as `{ account, balanceCents, transactions, lastImportAt }`. |
-| `accountSummary(accountId): AccountSummary` | One account. Throws `NotFoundError` for an unknown id. |
-| `pageAccountSummaries(page?): AccountPage` | `PAGE_SIZE` (50) accounts in name order. |
-| `accountBalance(accountId, asOf?): number` | The opening balance plus the posted transactions from `openingBalanceOn` through `asOf`. No balance is stored. |
-| `recordTransactions(accountId, rows: NewBankTransaction[]): RecordResult` | Stores rows by `(accountId, vendor, vendorId)` or `(accountId, fingerprint)`, calls the hooks, and holds a new posted row as a possible duplicate when it matches a transaction from another source. A `NewBankTransaction` is `{ postedOn, description, amountCents, pending?, raw? }` with either `vendor` and `vendorId` or a `fingerprint`. Returns the counts `{ added, changed, unchanged, duplicates, reported }`. |
-| `removeTransaction(vendor, vendorId): number` | Deletes the transaction a vendor removed. Returns the number of rows deleted. |
-| `listTransactions(filter?: TransactionFilter): BankTransaction[]` | Transactions by account, date range, vendor and pending state, newest first. `vendor: null` keeps the rows read from CSV files. |
-| `pageTransactions(accountId, text?, page?, period?): TransactionPage` | One page of an account's transactions, newest first. `text` matches the description. `period` is `{ from, to }` or null. |
-| `importCsv(accountId, file: Uint8Array \| string): CsvImportResult` | Imports a bank's CSV download. Returns the `layout` it read and the counts `{ rows, added, skipped, duplicates, pending }`. Importing the same file twice adds no rows. |
-| `listPossibleDuplicates(accountId): PossibleDuplicate[]` | The held rows that wait for a person. |
-| `confirmDuplicate(id, decidedByUserId?): void` | The held row is the transaction it matched, and is not stored. |
-| `rejectDuplicate(id, decidedByUserId?): void` | The held row is a different transaction. It is stored and reported to `onTransaction`. |
-| `addStatement(statement: NewStatement): Statement` | Adds or changes the statement of an account and period end. A `NewStatement` is `{ accountId, periodStartsOn, periodEndsOn, endingBalanceCents }`. |
-| `listStatements(): StatementSummary[]` | Every statement with its account, the latest period first. |
-| `pageStatements(page?): StatementPage` | One page of the same list. |
-| `findStatement(id): Statement` | The statement with an id. |
-| `reconcile(statementId): Reconciliation` | `{ statement, account, bankFeedBalanceCents, feedDifferenceCents, ledgerAccountLabel, ledgerBalanceCents, ledgerDifferenceCents }`. The two ledger values are null for an account with no `ledgerAccountId`. Changes no row. |
-| `markReconciled(statementId, reconciledByUserId?): Statement` | Records who reconciled the statement and when. Throws while a difference is not zero. |
+| Function | Result | Access |
+|---|---|---|
+| `upsertAccount(account: NewBankAccount): BankAccount` | Adds an account or changes the stored one. A `NewBankAccount` is `{ name, kind, institution?, mask?, currency?, ledgerAccountId?, openingBalanceCents?, openingBalanceOn?, id?, vendor?, vendorId? }`, with `kind` a `BankAccountKind`. An account with a `vendor` and `vendorId` takes over a stored account with the same mask and kind and no vendor, when the two name the same bank or one names no bank. | the caller authorizes |
+| `listAccounts(): BankAccount[]` | Every account. | the caller authorizes |
+| `findAccount(id): BankAccount` | The account with an id. | the caller authorizes |
+| `accountSummaries(): AccountSummary[]` | Every account as `{ account, balanceCents, transactions, lastImportAt }`. | the caller authorizes |
+| `accountSummary(accountId): AccountSummary` | One account. Throws `NotFoundError` for an unknown id. | the caller authorizes |
+| `pageAccountSummaries(page?): AccountPage` | `PAGE_SIZE` (50) accounts in name order. | the caller authorizes |
+| `accountBalance(accountId, asOf?): number` | The opening balance plus the posted transactions from `openingBalanceOn` through `asOf`. No balance is stored. | the caller authorizes |
+| `recordTransactions(accountId, rows: NewBankTransaction[]): RecordResult` | Stores rows by `(accountId, vendor, vendorId)` or `(accountId, fingerprint)`, calls the hooks, and holds a new posted row as a possible duplicate when it matches a transaction from another source. A `NewBankTransaction` is `{ postedOn, description, amountCents, pending?, raw? }` with either `vendor` and `vendorId` or a `fingerprint`. Returns the counts `{ added, changed, unchanged, duplicates, reported }`. | the caller authorizes |
+| `removeTransaction(vendor, vendorId): number` | Deletes the transaction a vendor removed. Returns the number of rows deleted. | the caller authorizes |
+| `listTransactions(filter?: TransactionFilter): BankTransaction[]` | Transactions by account, date range, vendor and pending state, newest first. `vendor: null` keeps the rows read from CSV files. | the caller authorizes |
+| `pageTransactions(accountId, text?, page?, period?): TransactionPage` | One page of an account's transactions, newest first. `text` matches the description. `period` is `{ from, to }` or null. | the caller authorizes |
+| `importCsv(accountId, file: Uint8Array \| string): CsvImportResult` | Imports a bank's CSV download. Returns the `layout` it read and the counts `{ rows, added, skipped, duplicates, pending }`. Importing the same file twice adds no rows. | the caller authorizes |
+| `listPossibleDuplicates(accountId): PossibleDuplicate[]` | The held rows that wait for a person. | the caller authorizes |
+| `confirmDuplicate(id, decidedByUserId?): void` | The held row is the transaction it matched, and is not stored. | the caller authorizes |
+| `rejectDuplicate(id, decidedByUserId?): void` | The held row is a different transaction. It is stored and reported to `onTransaction`. | the caller authorizes |
+| `addStatement(statement: NewStatement): Statement` | Adds or changes the statement of an account and period end. A `NewStatement` is `{ accountId, periodStartsOn, periodEndsOn, endingBalanceCents }`. | the caller authorizes |
+| `listStatements(): StatementSummary[]` | Every statement with its account, the latest period first. | the caller authorizes |
+| `pageStatements(page?): StatementPage` | One page of the same list. | the caller authorizes |
+| `findStatement(id): Statement` | The statement with an id. | the caller authorizes |
+| `reconcile(statementId): Reconciliation` | `{ statement, account, bankFeedBalanceCents, feedDifferenceCents, ledgerAccountLabel, ledgerBalanceCents, ledgerDifferenceCents }`. The two ledger values are null for an account with no `ledgerAccountId`. Changes no row. | the caller authorizes |
+| `markReconciled(statementId, reconciledByUserId?): Statement` | Records who reconciled the statement and when. Throws while a difference is not zero. | the caller authorizes |
 
 `amountCents` is signed: money that left the account is below zero, and a
 balance owed on a card is negative. `formatMoney(cents, currency?)` of
