@@ -53,6 +53,7 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/bank/accounts/template.ehtml
+import "#app/shared/styles/page.css";
 import type { AccountsData } from "@elements/bank-feeds/pages/accounts";
 import { Accounts } from "@elements/bank-feeds/pages/accounts/template";
 
