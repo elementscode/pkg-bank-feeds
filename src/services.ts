@@ -820,6 +820,40 @@ function fingerprints(rows: { postedOn: string; amountCents: number; description
   });
 }
 
+/** The most characters of a dropped file's name that are shown in the import's results: 255. */
+export const MAX_FILE_NAME_LENGTH = 255;
+
+/**
+ * A dropped file's name as it is shown. The name comes from the browser
+ * and is only ever text: the package stores no file name, and no file is
+ * opened or written under one. Control characters and the path separators
+ * "/" and "\" are left out, and the name ends at MAX_FILE_NAME_LENGTH
+ * characters. Each character of the name is read once, and the walk stops
+ * when 255 are kept. A value that is not text is the empty name.
+ *
+ * @server
+ */
+export function fileNameOf(name: string): string {
+  let kept = "";
+
+  if (typeof name !== "string") {
+    return kept;
+  }
+
+  for (let at = 0; at < name.length && kept.length < MAX_FILE_NAME_LENGTH; at++) {
+    const code = name.charCodeAt(at);
+
+    /* The control characters are below the space, and from DEL through the end of the second control block. */
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || name[at] === "/" || name[at] === "\\") {
+      continue;
+    }
+
+    kept += name[at];
+  }
+
+  return kept;
+}
+
 /** The most bytes one imported CSV file has: 5 MB. `importCsv` refuses a longer file before it reads it. */
 export const MAX_CSV_BYTES = 5_000_000;
 

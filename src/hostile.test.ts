@@ -3,7 +3,7 @@ import { configure } from "./configure";
 import { parseCsv, parseDate, readBankCsv } from "./csv";
 import { BankAccountKind, parseCents } from "./models";
 import { importCsvFiles } from "./rpc";
-import { MAX_CSV_BYTES, importCsv, listTransactions, upsertAccount } from "./services";
+import { MAX_CSV_BYTES, MAX_FILE_NAME_LENGTH, fileNameOf, importCsv, listTransactions, upsertAccount } from "./services";
 
 /*
  * Files a person could send to stall or fill the server. Each test
@@ -42,6 +42,33 @@ test("hostile input", () => {
 
     equal(data.results.map((each) => [each.name, each.result, each.error]), [["large.csv", null, "The file is larger than 5 MB."]]);
     equal(listTransactions({ accountId: account.id }).length, 0);
+  });
+
+  test("a dropped file's name is shown as text of at most 255 characters, with no control character and no path separator", async () => {
+    session.login("00000000-0000-4000-8000-0000000000aa");
+    configure({}, { authorize: () => true });
+
+    equal(MAX_FILE_NAME_LENGTH, 255);
+    equal(fileNameOf("../../etc/cron.d/x"), "....etccron.dx");
+    equal(fileNameOf("C:\\Windows\\system32\\x.csv"), "C:Windowssystem32x.csv");
+    equal(fileNameOf("/tmp/elements-bank-absolute"), "tmpelements-bank-absolute");
+    equal(fileNameOf("bank\r\nSet-Cookie: a=b\u0000\u001b[2J\u007f\u0085.csv"), "bankSet-Cookie: a=b[2J.csv");
+    equal(fileNameOf("Konto März 2026.csv"), "Konto März 2026.csv");
+    equal(fileNameOf("a".repeat(200_000)).length, 255);
+    equal(fileNameOf(undefined as unknown as string), "");
+
+    const account = upsertAccount({ name: "Checking", institution: null, mask: null, kind: BankAccountKind.Checking });
+    const data = new TextEncoder().encode("Date,Description,Amount\n12/01/2026,Coffee,-4.50\n");
+
+    const page = await importCsvFiles(account.id, [
+      { name: `../../etc/x\n${"n".repeat(400)}.csv`, data } as File,
+      { name: "..\\..\\notes\u0007.csv", data: new TextEncoder().encode("Name,Amount\nRent,900.00\n") } as File,
+    ]);
+
+    equal(page.results.map((each) => [each.name, each.error]), [
+      [`....etcx${"n".repeat(247)}`, ""],
+      ["....notes.csv", "The file has no date column."],
+    ]);
   });
 
   test("a column named __proto__ is kept as a cell of the row, in the file and in the stored row", async () => {

@@ -16,6 +16,7 @@ import { StatementData, statementData } from "./pages/statement";
 import {
   addStatement,
   confirmDuplicate,
+  fileNameOf,
   findAccount,
   importCsv,
   isHeldForAccount,
@@ -53,15 +54,18 @@ export function importCsvFiles(accountId: string, files: File[]): AccountData {
   const results: CsvFileResult[] = [];
 
   for (const file of files) {
+    /* The name the browser sent is shown as text and nothing more: it is cleaned before it goes back to the page. */
+    const name = fileNameOf(file.name);
+
     try {
-      results.push({ name: file.name, result: importCsv(accountId, file.data), error: "" });
+      results.push({ name, result: importCsv(accountId, file.data), error: "" });
     }
     catch (err) {
       if (!(err instanceof ValidationError)) {
         throw err;
       }
 
-      results.push({ name: file.name, result: null, error: err.message });
+      results.push({ name, result: null, error: err.message });
     }
   }
 
