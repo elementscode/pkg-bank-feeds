@@ -1,4 +1,4 @@
-import { ForbiddenError, session } from "@elements/app";
+import { AuthError, ForbiddenError, session } from "@elements/app";
 import { BankAccount, BankFeedsAction, BankTransaction, LedgerAccountOption } from "./models";
 
 /**
@@ -107,14 +107,15 @@ const PUBLIC_ACTIONS: BankFeedsAction[] = [];
 
 /**
  * With nobody signed in, an action that is not in PUBLIC_ACTIONS is refused
- * here, before the app's hook is called, so a hook that answers `true` for
- * every caller still allows nothing to a visitor.
+ * here with an AuthError, status 401, before the app's hook is called, so a
+ * hook that answers `true` for every caller still allows nothing to a
+ * visitor, and an app that sends a 401 to its sign-in page still does.
  *
  * @server
  */
 export async function authorizeAsync(action: BankFeedsAction): Promise<void> {
   if (!session.isLoggedIn() && !PUBLIC_ACTIONS.includes(action)) {
-    throw new ForbiddenError();
+    throw new AuthError();
   }
 
   if (!hooks.authorize) {

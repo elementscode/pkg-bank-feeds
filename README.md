@@ -197,7 +197,7 @@ rolls back the bank transaction too.
 
 | Hook | Type | Called |
 |---|---|---|
-| `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | By every page's `load` and every `@rpc` function. Only `true` allows the action. With no hook each throws `ForbiddenError`. With nobody signed in each throws `ForbiddenError` and the hook is not called. |
+| `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | By every page's `load` and every `@rpc` function. Only `true` allows the action. With no hook each throws `ForbiddenError`. With nobody signed in each throws `AuthError` (401) and the hook is not called. |
 | `onTransaction` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | Once for each transaction, when it is first stored as posted. |
 | `onTransactionChanged` | `(transaction: BankTransaction, previous: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a reported transaction changes its date, description or amount. |
 | `onTransactionRemoved` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a vendor removes a reported transaction. |

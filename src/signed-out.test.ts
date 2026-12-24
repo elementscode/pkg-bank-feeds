@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, test, equal, session } from "@elements/app";
+import { AuthError, Request, Response, test, equal, session } from "@elements/app";
 import { configure } from "./configure";
 import { BankAccountKind } from "./models";
 import loadAccount from "./pages/account";
@@ -11,12 +11,12 @@ import { addStatement, listAccounts, listStatements, listTransactions, upsertAcc
 const NO_ID = "00000000-0000-4000-8000-000000000000";
 const RES = {} as Response;
 
-/** Whether the call throws a ForbiddenError. */
-async function forbidden(call: () => unknown): Promise<boolean> {
+/** Whether the call throws an AuthError, the error a missing sign-in gives. */
+async function needsSignIn(call: () => unknown): Promise<boolean> {
   try {
     await call();
   } catch (error) {
-    return error instanceof ForbiddenError;
+    return error instanceof AuthError;
   }
 
   return false;
@@ -77,7 +77,7 @@ test("nobody signed in", () => {
     equal(Object.keys(calls).sort(), Object.keys(rpc).sort());
 
     for (const [name, call] of [...Object.entries(pages), ...Object.entries(calls)]) {
-      equal([name, await forbidden(call)], [name, true]);
+      equal([name, await needsSignIn(call)], [name, true]);
     }
 
     equal(asked, 0);
@@ -93,7 +93,7 @@ test("nobody signed in", () => {
     configure({}, { authorize: () => true });
     session.login(NO_ID);
 
-    equal(await forbidden(() => loadAccount(req, RES)), false);
+    equal(await needsSignIn(() => loadAccount(req, RES)), false);
     equal((await loadAccounts(req, RES)).accounts.length, 1);
   });
 });
