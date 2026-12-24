@@ -160,9 +160,9 @@ and the `ledgerAccounts` hook gives that form its select: it returns
 `currentUserId: () => auth.currentUser()?.id ?? null`, which records who
 reconciled a statement.
 
-The services scaffold shows this package in a full app:
-`apps/services/setup/packages.ts` and
-`apps/services/app/pages/bank/account/template.ehtml`.
+`elements scaffold show services` describes the services scaffold, which uses
+this package in `setup/packages.ts` and
+`app/pages/bank/account/template.ehtml`.
 
 ## Exports
 
