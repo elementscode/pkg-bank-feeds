@@ -114,6 +114,27 @@ export function findAccount(id: string): BankAccount {
   `.firstOrThrow("No bank account has that id.");
 }
 
+/*
+ * The account with an id, locked until the transaction ends, so two calls
+ * that store transactions for one account run one after another. Storing a
+ * row reads the stored rows and then writes. Two imports of the same rows at
+ * once would each find none stored, and the second would be refused by the
+ * unique index. With the rows in opposite orders each would wait for a row
+ * the other holds, and Postgres would stop one with "deadlock detected". The
+ * lock leaves the account's key alone, so a row that names the account can
+ * still be added.
+ */
+function lockAccount(id: string): BankAccount {
+  db.query`
+    select a.id
+    from bankFeeds.accounts a
+    where a.id = ${id}
+    for no key update
+  `;
+
+  return findAccount(id);
+}
+
 /* The id of the stored account a NewBankAccount names, or null for a new one. */
 function existingAccountId(account: NewBankAccount): string | null {
   if (account.id) {
@@ -585,7 +606,7 @@ export function recordTransactions(accountId: string, rows: NewBankTransaction[]
   const result: RecordResult = { added: 0, changed: 0, unchanged: 0, duplicates: 0, reported: 0 };
 
   db.tx(() => {
-    const account = findAccount(accountId);
+    const account = lockAccount(accountId);
 
     for (const row of rows) {
       recordOne(account, row, result, false);
@@ -745,7 +766,7 @@ export function rejectDuplicate(id: string, decidedByUserId: string | null = nul
     const result: RecordResult = { added: 0, changed: 0, unchanged: 0, duplicates: 0, reported: 0 };
 
     recordOne(
-      findAccount(held.accountId),
+      lockAccount(held.accountId),
       {
         postedOn: held.postedOn,
         description: held.description,
