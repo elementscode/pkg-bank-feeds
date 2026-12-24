@@ -3,6 +3,9 @@
   description: "Bank accounts and their transactions. Import transactions from a CSV file or through Plaid, and reconcile them against a bank statement.",
   keywords: ["bank rec", "deposits", "withdrawals", "spending", "checking"],
   version: "0.1.0",
+  engines: {
+    elements: ">=0.39.0-0",
+  },
 
   package: {
     peerDependencies: {
