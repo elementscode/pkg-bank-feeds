@@ -23,6 +23,14 @@ import {
   upsertAccount,
 } from "./services";
 
+/*
+ * Every function here writes and then returns the data of the page it was
+ * called from: the account's balance and transactions, the accounts, the
+ * statements. So each asks for its own action and for BankFeedsAction.Read
+ * before it reads or writes anything, and a person who may import or
+ * reconcile and may not read gets neither the write nor the data.
+ */
+
 /* What a person typed in an optional field, or null when it was left empty. */
 function typed(text: string): string | null {
   const trimmed = text.trim();
@@ -39,6 +47,7 @@ function typed(text: string): string | null {
  */
 export function importCsvFiles(accountId: string, files: File[]): AccountData {
   authorize(BankFeedsAction.Import);
+  authorize(BankFeedsAction.Read);
 
   const results: CsvFileResult[] = [];
 
@@ -66,6 +75,7 @@ export function importCsvFiles(accountId: string, files: File[]): AccountData {
  */
 export function decideDuplicate(accountId: string, duplicateId: string, same: boolean): AccountData {
   authorize(BankFeedsAction.Import);
+  authorize(BankFeedsAction.Read);
 
   if (same) {
     confirmDuplicate(duplicateId, actingUserId());
@@ -80,6 +90,7 @@ export function decideDuplicate(accountId: string, duplicateId: string, same: bo
 /** @rpc */
 export function addAccount(form: AccountForm): AccountsData {
   authorize(BankFeedsAction.ManageAccounts);
+  authorize(BankFeedsAction.Read);
 
   if (form.name.trim() === "") {
     throw new ValidationError("Give the account a name.");
@@ -102,6 +113,7 @@ export function addAccount(form: AccountForm): AccountsData {
 /** @rpc */
 export function saveAccountSettings(accountId: string, form: AccountSettingsForm): AccountData {
   authorize(BankFeedsAction.ManageAccounts);
+  authorize(BankFeedsAction.Read);
 
   const openingBalanceCents = parseCents(form.openingBalance === "" ? "0" : form.openingBalance);
 
@@ -142,6 +154,7 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
 /** @rpc */
 export function saveStatement(form: StatementForm): ReconcileData {
   authorize(BankFeedsAction.Reconcile);
+  authorize(BankFeedsAction.Read);
 
   const endingBalanceCents = parseCents(form.endingBalance);
 
@@ -170,6 +183,7 @@ export function saveStatement(form: StatementForm): ReconcileData {
  */
 export function markStatementReconciled(statementId: string): StatementData {
   authorize(BankFeedsAction.Reconcile);
+  authorize(BankFeedsAction.Read);
   markReconciled(statementId, actingUserId());
 
   return statementData(statementId);

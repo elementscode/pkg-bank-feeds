@@ -241,7 +241,7 @@ Each page's `index.ts` exports `load` (default), the data type and the
 
 | `BankFeedsAction` | Asked by |
 |---|---|
-| `Read` | The `load` of each page |
+| `Read` | The `load` of each page, and each `@rpc` function below with its own action, because each returns its page's data |
 | `Import` | `importCsvFiles`, `decideDuplicate` |
 | `ManageAccounts` | `addAccount`, `saveAccountSettings` (the opening balance and the ledger account) |
 | `Reconcile` | `saveStatement`, `markStatementReconciled` |

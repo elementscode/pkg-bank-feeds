@@ -1056,7 +1056,37 @@ test("bank feeds", () => {
     equal(addAccount({ name: "Savings", institution: "", mask: "", kind: BankAccountKind.Savings }).accounts.length, 1);
   });
 
-  test("a hook that refuses Read refuses the four pages and no other action", () => {
+  test("a hook that refuses Read refuses every rpc function too, because each returns its page's data, and nothing is written", () => {
+    session.login(SIGNED_IN);
+
+    const account = checking();
+
+    const statement = addStatement({
+      accountId: account.id,
+      periodStartsOn: "2026-12-01",
+      periodEndsOn: "2026-12-31",
+      endingBalanceCents: 0,
+    });
+
+    refuse(BankFeedsAction.Read);
+
+    const csv = { name: "bank.csv", data: new TextEncoder().encode("Date,Description,Amount\n12/01/2026,Coffee,-4.50\n") } as File;
+
+    /* With no file the function used to return the account's balance and transactions to a person who may only import. */
+    refused(() => importCsvFiles(account.id, []));
+    refused(() => importCsvFiles(account.id, [csv]));
+    refused(() => decideDuplicate(account.id, "none", true));
+    refused(() => addAccount({ name: "Savings", institution: "", mask: "", kind: BankAccountKind.Savings }));
+    refused(() => saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountId: "" }));
+    refused(() => saveStatement({ accountId: account.id, periodStartsOn: "2026-11-01", periodEndsOn: "2026-11-30", endingBalance: "0.00" }));
+    refused(() => markStatementReconciled(statement.id));
+
+    equal(listAccounts().map((each) => [each.name, each.openingBalanceCents]), [[account.name, 0]]);
+    equal(listTransactions({ accountId: account.id }).length, 0);
+    equal(pageStatements().statements.map((each) => each.statement.reconciledAt), [null]);
+  });
+
+  test("a hook that refuses Read refuses the four pages", () => {
     session.login(SIGNED_IN);
 
     const account = checking();
@@ -1074,9 +1104,6 @@ test("bank feeds", () => {
     refused(() => loadAccount(request({ id: account.id }), response));
     refused(() => loadReconcile(request({}), response));
     refused(() => loadStatement(request({ statementId: statement.id }), response));
-    
-    /* An action the hook allows is not refused. */
-    saveAccountSettings(account.id, { openingBalance: "10.00", openingBalanceOn: "", ledgerAccountId: "" });
   });
 
   test("a hook that refuses Import refuses the CSV drop and the duplicate decision and no other action", () => {
