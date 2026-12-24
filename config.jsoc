@@ -1,6 +1,7 @@
 {
   name: "@elements/bank-feeds",
   description: "Bank transactions and their reconciliation: each bank's transactions, CSV import, possible duplicates held for a person to decide, and a page to reconcile them against a bank statement.",
+  keywords: ["bank rec", "deposits", "withdrawals", "spending", "checking"],
   version: "0.1.0",
 
   package: {
