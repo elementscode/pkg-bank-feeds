@@ -802,6 +802,9 @@ function fingerprints(rows: { postedOn: string; amountCents: number; description
   });
 }
 
+/** The most bytes one imported CSV file has: 5 MB. `importCsv` refuses a longer file before it reads it. */
+export const MAX_CSV_BYTES = 5_000_000;
+
 /**
  * Imports a bank's CSV download into an account. The layout is found from
  * the file. A row already imported is skipped, so the same file, or two
@@ -813,6 +816,11 @@ function fingerprints(rows: { postedOn: string; amountCents: number; description
  * @server
  */
 export function importCsv(accountId: string, file: Uint8Array | string): CsvImportResult {
+  /* The length is checked before a byte of the file is read. A string has at least one byte for each character. */
+  if (file.length > MAX_CSV_BYTES) {
+    throw new ValidationError("The file is larger than 5 MB.");
+  }
+
   const text = typeof file === "string" ? file : new TextDecoder().decode(file);
   const csv = readBankCsv(text);
   const posted = csv.rows.filter((row) => !row.pending);

@@ -179,7 +179,7 @@ balance owed on a card is negative. `formatMoney(cents, currency?)` of
 `@elements/bank-feeds/models` writes an amount in accounting notation, in US
 dollars when no ISO 4217 code is passed.
 
-`importCsv` reads three layouts:
+A CSV file is at most 5 MB. `importCsv` reads three layouts:
 
 - The Wells Fargo download with no header row: date, amount, `*`, check
   number, description.
