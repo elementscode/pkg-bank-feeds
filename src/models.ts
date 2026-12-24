@@ -344,35 +344,64 @@ export function toDollars(cents: number): number {
   return cents / 100;
 }
 
+/*
+ * The digits of an amount, with no sign and no "$": whole dollars written
+ * plainly ("1250") or with a comma before each group of three digits
+ * ("1,250"), then at most two decimals after a point ("1,250.5", "12."), or
+ * a point and one or two decimals alone (".5"). Each character is read
+ * once: the expression is anchored and no two parts of it can match the same
+ * character.
+ */
+const AMOUNT_DIGITS = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{0,2})?$|^\.\d{1,2}$/;
+
+/* The longest text read as an amount. A longer text is not an amount, and no expression runs on it. */
+const MAX_AMOUNT_LENGTH = 40;
+
 /**
  * Reads an amount as written in a bank file or typed in a form: "1,234.56",
- * "$12.00", "-8.40" or "(8.40)". Returns whole cents, or null when the text
- * is not an amount.
+ * "$12.00", "-8.40", "+8.40" or "(8.40)". Returns whole cents, or null when
+ * the text is not an amount written that one way: a point before the cents
+ * and commas between groups of three digits. A sign comes before or after
+ * the "$". Any other text is null and never read as some other amount:
+ * "1.234,56" and "1 234,56", which write the cents after a comma, a third
+ * decimal, a space between digits, and two signs at once.
  */
 export function parseCents(text: string): number | null {
-  let cleaned = text.trim().replace(/[$,\s]/g, "");
+  let digits = text.trim();
   let negative = false;
+  let signed = false;
 
-  if (cleaned.startsWith("(") && cleaned.endsWith(")")) {
-    negative = true;
-    cleaned = cleaned.slice(1, -1);
-  }
-
-  if (cleaned.startsWith("-")) {
-    negative = !negative;
-    cleaned = cleaned.slice(1);
-  }
-  else if (cleaned.startsWith("+")) {
-    cleaned = cleaned.slice(1);
-  }
-
-  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(cleaned)) {
+  if (digits.length > MAX_AMOUNT_LENGTH) {
     return null;
   }
 
-  const cents = Math.round(Number(cleaned) * 100);
+  if (digits.startsWith("(") && digits.endsWith(")")) {
+    digits = digits.slice(1, -1);
+    negative = true;
+    signed = true;
+  }
+  else if (digits.startsWith("-") || digits.startsWith("+")) {
+    negative = digits.startsWith("-");
+    digits = digits.slice(1);
+    signed = true;
+  }
 
-  return negative ? -cents : cents;
+  if (digits.startsWith("$")) {
+    digits = digits.slice(1);
+
+    if (!signed && (digits.startsWith("-") || digits.startsWith("+"))) {
+      negative = digits.startsWith("-");
+      digits = digits.slice(1);
+    }
+  }
+
+  if (!AMOUNT_DIGITS.test(digits)) {
+    return null;
+  }
+
+  const cents = Math.round(Number(digits.replaceAll(",", "")) * 100);
+
+  return negative && cents !== 0 ? -cents : cents;
 }
 
 const accounting = new Map<string, Intl.NumberFormat>();

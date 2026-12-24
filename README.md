@@ -179,7 +179,11 @@ balance owed on a card is negative. `formatMoney(cents, currency?)` of
 `@elements/bank-feeds/models` writes an amount in accounting notation, in US
 dollars when no ISO 4217 code is passed.
 
-A CSV file is at most 5 MB. `importCsv` reads three layouts:
+A CSV file is at most 5 MB. An amount has a `.` before the cents and may
+have a `$`, a comma between groups of three digits, and a `-` or parentheses
+for a negative amount: `1,234.56`, `-8.40`, `(8.40)`. A file with any other
+text in an amount cell, such as `1.234,56`, is refused with the row.
+`importCsv` reads three layouts:
 
 - The Wells Fargo download with no header row: date, amount, `*`, check
   number, description.

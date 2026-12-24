@@ -176,6 +176,42 @@ test("bank feeds", () => {
     equal(parseCents("n/a"), null);
   });
 
+  test("an amount is read one way, and text written any other way is refused, never read as another amount", async () => {
+    session.login(SIGNED_IN);
+
+    equal(parseCents("1,234.56"), 123456);
+    equal(parseCents("(1,234.56)"), -123456);
+    equal(parseCents("-1234.5"), -123450);
+    equal(parseCents("+12.00"), 1200);
+    equal(parseCents("-$5"), -500);
+    equal(parseCents("$-5.25"), -525);
+    equal(parseCents(".5"), 50);
+    equal(parseCents("(0.00)"), 0);
+
+    /* The cents after a comma, as in Germany and France: 1.234,56 is not 1 dollar and 23 cents. */
+    for (const written of ["1.234,56", "1 234,56", "1234,56", "12,34.56", "1.234", "1 234.56", "(-5)", "--5", "1e3", "", " ", "1".repeat(200_000)]) {
+      equal([written.slice(0, 20), parseCents(written)], [written.slice(0, 20), null]);
+    }
+
+    /* A file with such an amount is refused with the row named, and nothing of it is stored. */
+    const account = checking();
+    let message = "";
+
+    try {
+      await importCsv(account.id, 'Date,Description,Amount\n12/01/2026,Coffee,-4.50\n12/02/2026,Rent,"1.234,56"\n');
+    }
+    catch (error) {
+      message = (error as Error).message;
+    }
+
+    equal(message, "Row 3: the amount is not a number.");
+    equal(listTransactions({ accountId: account.id }).length, 0);
+
+    /* An empty amount cell is refused too: a bank row always states its amount. */
+    equal(throws(() => readBankCsv("Date,Description,Amount\n12/01/2026,Coffee,\n")).message, "Row 2: the amount is not a number.");
+    equal(readBankCsv('Date,Description,Amount\n12/01/2026,Rent,"1,234.56"\n').rows[0].amountCents, 123456);
+  });
+
   test("parseCsv keeps commas, quotes and line breaks inside a quoted cell", () => {
     session.login(SIGNED_IN);
 
