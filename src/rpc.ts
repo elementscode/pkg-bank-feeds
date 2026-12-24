@@ -1,5 +1,5 @@
-import { File, ValidationError } from "@elements/app";
-import { actingUserId, authorize } from "./configure";
+import { File, ForbiddenError, ValidationError } from "@elements/app";
+import { actingUserId, authorize, ledgerAccountOptions } from "./configure";
 import {
   AccountForm,
   AccountSettingsForm,
@@ -109,6 +109,22 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
     throw new ValidationError("The opening balance is not an amount.");
   }
 
+  const ledgerAccountId = typed(form.ledgerAccountId);
+
+  /*
+   * The form's select holds the ledger accounts the app's `ledgerAccounts`
+   * hook lists, so an id that is not one of them did not come from the
+   * form. It is refused before anything is written: reconcile would read
+   * that ledger account's balance for this bank account.
+   */
+  if (ledgerAccountId !== null) {
+    const offered = ledgerAccountOptions();
+
+    if (offered !== null && !offered.some((each) => each.id === ledgerAccountId)) {
+      throw new ForbiddenError();
+    }
+  }
+
   const account = findAccount(accountId);
 
   upsertAccount({
@@ -117,7 +133,7 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
     kind: account.kind,
     openingBalanceCents,
     openingBalanceOn: form.openingBalanceOn === "" ? null : form.openingBalanceOn,
-    ledgerAccountId: typed(form.ledgerAccountId),
+    ledgerAccountId,
   });
 
   return accountData(accountId);

@@ -206,7 +206,7 @@ rolls back the bank transaction too.
 | `onTransactionChanged` | `(transaction: BankTransaction, previous: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a reported transaction changes its date, description or amount. |
 | `onTransactionRemoved` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a vendor removes a reported transaction. |
 | `ledgerBalance` | `(ledgerAccountId: string, asOf: string) => number \| Promise<number>` | By reconcile. Returns the ledger account's balance in cents after the last transaction dated `asOf`, in the bank's sign. |
-| `ledgerAccounts` | `() => { id: string; label: string }[]`, or a promise of it | By the account page and by reconcile. Without it they show the ledger account's id. |
+| `ledgerAccounts` | `() => { id: string; label: string }[]`, or a promise of it | By the account page and by reconcile. Without it they show the ledger account's id. With it, the settings form saves only a ledger account the hook lists, and any other id throws `ForbiddenError`. |
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | When a person reconciles a statement or decides a possible duplicate. With `@elements/auth`: `() => auth.currentUser()?.id ?? null`. |
 | `userName` | `(userId: string) => string \| Promise<string>` | By the statement page, to show who reconciled the statement. |
 

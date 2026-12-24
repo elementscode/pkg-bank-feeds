@@ -959,6 +959,19 @@ test("bank feeds", () => {
 
     equal(saved.summary.account.ledgerAccountId, LEDGER_CARD);
 
+    /* An id the hook does not list did not come from the form's select. It is refused and nothing is written. */
+    const other = "00000000-0000-4000-8000-00000000beef";
+
+    const refusedSave = throws(() => {
+      return saveAccountSettings(account.id, { openingBalance: "55.00", openingBalanceOn: "", ledgerAccountId: other });
+    });
+
+    equal(refusedSave instanceof ForbiddenError, true);
+
+    const kept = loadAccount(request({ id: account.id }), response).summary.account;
+
+    equal([kept.ledgerAccountId, kept.openingBalanceCents], [LEDGER_CARD, 0]);
+
     const emptied = saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: "" });
 
     equal(emptied.summary.account.ledgerAccountId, null);
