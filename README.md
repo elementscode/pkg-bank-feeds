@@ -53,14 +53,12 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/bank/accounts/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { AccountsData } from "@elements/bank-feeds/pages/accounts";
 import { Accounts } from "@elements/bank-feeds/pages/accounts/template";
 
 <html lang="en" (data: AccountsData)>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <Accounts
       {data}
@@ -73,7 +71,11 @@ import { Accounts } from "@elements/bank-feeds/pages/accounts/template";
 </html>
 ```
 
-The account page is the same two files with `load`, `AccountData` and
+```css app/pages/bank/accounts/style.css
+@import "#app/shared/styles/page.css";
+```
+
+The account page is the same three files with `load`, `AccountData` and
 `<Account {data} links={{ accounts: "/bank", reconcile: null }} />`.
 `reconcile: null` leaves the Reconcile button out. Pages has the reconcile
 and statement pages, with the `links` of each.
