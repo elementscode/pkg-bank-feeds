@@ -22,16 +22,31 @@ The package reads no key of `config.jsoc`.
 ### Setup
 
 ```ts setup/packages.ts
+import * as auth from "@elements/auth";
 import * as bankFeeds from "@elements/bank-feeds";
+import { BankFeedsAction } from "@elements/bank-feeds/models";
 
 bankFeeds.configure({}, {
-  authorize: () => true,
+  authorize: (action) => {
+    switch (action) {
+      case BankFeedsAction.Read:
+      case BankFeedsAction.Import:
+      case BankFeedsAction.ManageAccounts:
+      case BankFeedsAction.Reconcile:
+        auth.requireRoles(["finance"]);
+
+        return true;
+
+      default:
+        return false;
+    }
+  },
 });
 ```
 
-`authorize` is required. This one lets every visitor open the pages and
-import a file. An app with `@elements/auth` writes
-`authorize: () => auth.currentUser() !== undefined`.
+`authorize` is required. This one needs `@elements/auth`. It allows each
+action to a signed-in user who holds the `finance` role, and
+`auth.requireRoles` reads the user's roles from the database on every call.
 
 ### Routes
 
@@ -182,7 +197,7 @@ rolls back the bank transaction too.
 
 | Hook | Type | Called |
 |---|---|---|
-| `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | By every page's `load` and every `@rpc` function. Only `true` allows the action. With no hook each throws `ForbiddenError`. |
+| `authorize` | `(action: BankFeedsAction) => boolean \| Promise<boolean>` | By every page's `load` and every `@rpc` function. Only `true` allows the action. With no hook each throws `ForbiddenError`. With nobody signed in each throws `ForbiddenError` and the hook is not called. |
 | `onTransaction` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | Once for each transaction, when it is first stored as posted. |
 | `onTransactionChanged` | `(transaction: BankTransaction, previous: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a reported transaction changes its date, description or amount. |
 | `onTransactionRemoved` | `(transaction: BankTransaction, account: BankAccount) => void \| Promise<void>` | When a vendor removes a reported transaction. |
