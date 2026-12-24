@@ -44,6 +44,29 @@ test("hostile input", () => {
     equal(listTransactions({ accountId: account.id }).length, 0);
   });
 
+  test("a column named __proto__ is kept as a cell of the row, in the file and in the stored row", async () => {
+    session.login("00000000-0000-4000-8000-0000000000aa");
+    configure({}, { authorize: () => true });
+
+    const text = "Date,Description,Amount,__proto__,constructor\n12/01/2026,Coffee,-4.50,kept,also kept\n";
+    const raw = readBankCsv(text).rows[0].raw;
+
+    equal(Object.keys(raw), ["Date", "Description", "Amount", "__proto__", "constructor"]);
+    equal(Object.entries(raw).filter(([name]) => name === "__proto__"), [["__proto__", "kept"]]);
+    equal(Object.getPrototypeOf(raw) === Object.prototype, true);
+
+    const account = upsertAccount({ name: "Checking", institution: null, mask: null, kind: BankAccountKind.Checking });
+
+    await importCsv(account.id, text);
+
+    const stored = listTransactions({ accountId: account.id })[0].raw as Record<string, string>;
+
+    equal(Object.entries(stored).filter(([name]) => name === "__proto__" || name === "constructor"), [
+      ["__proto__", "kept"],
+      ["constructor", "also kept"],
+    ]);
+  });
+
   test("200,000 characters of quotes, commas, digits or spaces are read once", () => {
     equal(parseCsv('"'.repeat(200_001)).length, 1);
     equal(parseCsv(",".repeat(200_000))[0].length, 200_001);

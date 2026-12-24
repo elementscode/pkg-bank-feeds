@@ -215,11 +215,14 @@ function readWithHeader(cells: string[][]): CsvRow[] {
 
     const { postedOn, amountCents } = dayAndAmount(i + 1, row[date] ?? "", cents);
 
-    const raw: Record<string, string> = {};
-
-    names.forEach((name, index) => {
-      raw[name === "" ? `column${index + 1}` : name] = row[index] ?? "";
-    });
+    /*
+     * The keys are the file's own column names. Object.fromEntries defines
+     * each as a property of the object, so a column named "__proto__" is
+     * kept as a cell like any other and never sets the object's prototype.
+     */
+    const raw: Record<string, string> = Object.fromEntries(names.map((name, index) => {
+      return [name === "" ? `column${index + 1}` : name, row[index] ?? ""];
+    }));
 
     rows.push({
       postedOn,
