@@ -996,14 +996,50 @@ test("bank feeds", () => {
     saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CARD });
     equal(reconcile(statement.id).ledgerAccountLabel, "2010 Company card");
 
-    /* With no hook the page has no list, and the form shows the id as text. */
+    /* With no hook the page has no list, and the form shows the id the account has as text. */
     configure({}, { authorize: () => true });
-    saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CASH });
 
     const plain = loadAccount(request({ id: account.id }), response);
 
     equal(plain.ledgerAccounts, null);
-    equal(new Account({ data: plain, links: ACCOUNT_LINKS }).toHtml().includes(`value='${LEDGER_CASH}'`), true);
+    equal(new Account({ data: plain, links: ACCOUNT_LINKS }).toHtml().includes(`value='${LEDGER_CARD}'`), true);
+  });
+
+  test("with no ledgerAccounts hook the settings form sets no ledger account: every id is refused and nothing is written", () => {
+    session.login(SIGNED_IN);
+
+    configure({}, { authorize: () => true });
+
+    const account = checking();
+
+    /* There is no list to find the id in, so the id is refused whatever it is. */
+    for (const id of [LEDGER_CASH, LEDGER_CARD, "anything"]) {
+      const refusedSave = throws(() => {
+        return saveAccountSettings(account.id, { openingBalance: "55.00", openingBalanceOn: "", ledgerAccountId: id });
+      });
+
+      equal([id, refusedSave instanceof ForbiddenError], [id, true]);
+    }
+
+    const kept = loadAccount(request({ id: account.id }), response).summary.account;
+
+    equal([kept.ledgerAccountId, kept.openingBalanceCents], [null, 0]);
+
+    /* Not linked is still saved, with the rest of the form. */
+    const saved = saveAccountSettings(account.id, { openingBalance: "55.00", openingBalanceOn: "", ledgerAccountId: "" });
+
+    equal([saved.summary.account.ledgerAccountId, saved.summary.account.openingBalanceCents], [null, 5500]);
+
+    /* An account the app's own code linked sends its id back as text. That id changes nothing and is taken, and no other is. */
+    upsertAccount({ id: account.id, name: account.name, kind: account.kind, ledgerAccountId: LEDGER_CASH });
+
+    const again = saveAccountSettings(account.id, { openingBalance: "60.00", openingBalanceOn: "", ledgerAccountId: LEDGER_CASH });
+
+    equal([again.summary.account.ledgerAccountId, again.summary.account.openingBalanceCents], [LEDGER_CASH, 6000]);
+
+    equal(throws(() => {
+      return saveAccountSettings(account.id, { openingBalance: "", openingBalanceOn: "", ledgerAccountId: LEDGER_CARD });
+    }) instanceof ForbiddenError, true);
   });
 
   test("the rpc functions record the current user's id, and the statement page shows the name the app gives it", () => {

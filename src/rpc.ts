@@ -129,21 +129,27 @@ export function saveAccountSettings(accountId: string, form: AccountSettingsForm
 
   const ledgerAccountId = typed(form.ledgerAccountId);
 
+  const account = findAccount(accountId);
+
   /*
-   * The form's select holds the ledger accounts the app's `ledgerAccounts`
-   * hook lists, so an id that is not one of them did not come from the
-   * form. It is refused before anything is written: reconcile would read
-   * that ledger account's balance for this bank account.
+   * A bank account is set to a ledger account only from the list the app's
+   * `ledgerAccounts` hook gives: the form's select holds that list, so an id
+   * that is not in it did not come from the form. It is refused before
+   * anything is written, because reconcile would read that ledger account's
+   * balance for this bank account. With no hook there is no list, so every
+   * id is refused: an app that links bank accounts to ledger accounts passes
+   * the hook. An empty value, which means not linked, is always taken. With
+   * no hook the form sends the id the account already has back as text, and
+   * that one id is taken, because it changes nothing.
    */
   if (ledgerAccountId !== null) {
     const offered = ledgerAccountOptions();
+    const unchanged = offered === null && ledgerAccountId === account.ledgerAccountId;
 
-    if (offered !== null && !offered.some((each) => each.id === ledgerAccountId)) {
+    if (!unchanged && !(offered ?? []).some((each) => each.id === ledgerAccountId)) {
       throw new ForbiddenError();
     }
   }
-
-  const account = findAccount(accountId);
 
   upsertAccount({
     id: account.id,
