@@ -1,10 +1,11 @@
 # @elements/bank-feeds
 
-Bank accounts, their transactions, CSV import and reconcile. The package
-connects to no bank and posts to no ledger by itself: a transaction comes
-from a CSV file a person imports or from a vendor package such as
-`@elements/bank-feeds-plaid`, and reaches a ledger only through the
-`onTransaction` hook.
+Bank accounts, their transactions, CSV import and reconcile. A transaction
+comes from a CSV file a person imports or from a vendor package such as
+`@elements/bank-feeds-plaid`, and the `onTransaction` hook gives each one to
+the app's ledger.
+
+Its page: https://elements.dev/packages/@elements/bank-feeds
 
 ## Integration
 
