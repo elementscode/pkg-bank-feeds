@@ -1,4 +1,4 @@
-import { File, ForbiddenError, ValidationError } from "@elements/app";
+import { File, ForbiddenError, NotFoundError, ValidationError } from "@elements/app";
 import { actingUserId, authorize, ledgerAccountOptions } from "./configure";
 import {
   AccountForm,
@@ -18,6 +18,7 @@ import {
   confirmDuplicate,
   findAccount,
   importCsv,
+  isHeldForAccount,
   markReconciled,
   rejectDuplicate,
   upsertAccount,
@@ -76,6 +77,11 @@ export function importCsvFiles(accountId: string, files: File[]): AccountData {
 export function decideDuplicate(accountId: string, duplicateId: string, same: boolean): AccountData {
   authorize(BankFeedsAction.Import);
   authorize(BankFeedsAction.Read);
+
+  /* The row is one of the account the page shows, or the id did not come from that page. */
+  if (!isHeldForAccount(duplicateId, accountId)) {
+    throw new NotFoundError("No possible duplicate has that id.");
+  }
 
   if (same) {
     confirmDuplicate(duplicateId, actingUserId());

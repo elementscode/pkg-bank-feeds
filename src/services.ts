@@ -714,6 +714,24 @@ function findHeld(id: string): HeldRow {
 }
 
 /**
+ * Whether the possible duplicate with the id was held for the account. The
+ * `decideDuplicate` rpc function asks it, so a decision on one account's
+ * page never lands on a row held for another account.
+ *
+ * @server
+ */
+export function isHeldForAccount(duplicateId: string, accountId: string): boolean {
+  const row = db.query<{ id: string }>`
+    select id
+    from bankFeeds.possibleDuplicates
+    where id = ${duplicateId}
+      and accountId = ${accountId}
+  `.first();
+
+  return !!row;
+}
+
+/**
  * A person says the held row is the same transaction as the one it matched.
  * The row stays out of the transactions, and importing it again adds
  * nothing.
