@@ -77,26 +77,26 @@ function onAdd(state: AccountsState) {
       <ButtonLink e:if={links.reconcile !== null} slot="actions" href={links.reconcile ?? ""}>Reconcile</ButtonLink>
     </PageHeader>
 
-    <form data-bank-feeds-form onsubmit={() => onAdd(state)}>
+    <form class="bank-feeds-form" data-bank-feeds-form onsubmit={() => onAdd(state)}>
       <FormSection title="Add an account">
-        <Field label="Name" error={state.error}>
-          <Input value={state.form.name} required />
-        </Field>
         <FormRow>
+          <Field label="Name" error={state.error}>
+            <Input value={state.form.name} required />
+          </Field>
           <Field label="Bank">
             <Input value={state.form.institution} />
           </Field>
           <Field label="Last four digits">
             <Input value={state.form.mask} maxlength={4} inputmode="numeric" />
           </Field>
+          <Field label="Kind">
+            <NativeSelect value={state.form.kind}>
+              <option value={BankAccountKind.Checking}>Checking</option>
+              <option value={BankAccountKind.Savings}>Savings</option>
+              <option value={BankAccountKind.Card}>Card</option>
+            </NativeSelect>
+          </Field>
         </FormRow>
-        <Field label="Kind">
-          <NativeSelect value={state.form.kind}>
-            <option value={BankAccountKind.Checking}>Checking</option>
-            <option value={BankAccountKind.Savings}>Savings</option>
-            <option value={BankAccountKind.Card}>Card</option>
-          </NativeSelect>
-        </Field>
 
         <Button slot="footer" type="submit" variant="primary" loading={state.busy}>Add account</Button>
       </FormSection>

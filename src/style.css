@@ -74,4 +74,12 @@
   .bank-feeds-list {
     scroll-margin-top: var(--space-4);
   }
+
+  /* The fields of a page's form are one row as wide as the page, as the
+     list or the table the form stands with is. The class is written twice
+     so this rule holds whichever of the two stylesheets the browser reads
+     last. */
+  .bank-feeds-form.bank-feeds-form :is(.form-section, .form-footer) {
+    --form-section-fields: 100%;
+  }
 }

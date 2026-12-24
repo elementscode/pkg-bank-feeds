@@ -82,25 +82,25 @@ function onSave(state: ReconcileState) {
       <ButtonLink slot="actions" href={links.accounts}>All accounts</ButtonLink>
     </PageHeader>
 
-    <form data-bank-feeds-form onsubmit={() => onSave(state)}>
+    <form class="bank-feeds-form" data-bank-feeds-form onsubmit={() => onSave(state)}>
       <FormSection title="Add a statement">
-        <Field label="Account">
-          <NativeSelect
-            value={state.form.accountId}
-            options={data.accounts.map((account) => ({ value: account.id, label: account.name }))}
-          />
-        </Field>
         <FormRow>
+          <Field label="Account">
+            <NativeSelect
+              value={state.form.accountId}
+              options={data.accounts.map((account) => ({ value: account.id, label: account.name }))}
+            />
+          </Field>
           <Field label="Period start">
             <Input type="date" value={state.form.periodStartsOn} required />
           </Field>
           <Field label="Period end">
             <Input type="date" value={state.form.periodEndsOn} required />
           </Field>
+          <Field label="Ending balance" error={state.error}>
+            <Input value={state.form.endingBalance} inputmode="decimal" required />
+          </Field>
         </FormRow>
-        <Field label="Ending balance" error={state.error}>
-          <Input value={state.form.endingBalance} inputmode="decimal" required />
-        </Field>
 
         <Button slot="footer" type="submit" variant="primary" loading={state.busy}>Add statement</Button>
       </FormSection>
