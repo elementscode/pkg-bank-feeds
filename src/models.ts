@@ -388,12 +388,35 @@ export function formatMoney(cents: number, currency: string = "USD"): string {
   return format.format(toDollars(cents));
 }
 
-/** The day of a timestamp, "2026-12-14", in UTC, so the server and the browser print the same text. */
+const dayWords = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
+/** The day of a timestamp, "Dec 14, 2026", in UTC, so the server and the browser print the same text. */
 export function formatDay(at: Date | null): string {
-  return at ? new Date(at).toISOString().slice(0, 10) : "";
+  return at ? dayWords.format(new Date(at)) : "";
+}
+
+/** A stored day such as "2026-12-14" as "Dec 14, 2026". Anything that is not a day is written as it is. */
+export function dayName(day: string): string {
+  const time = Date.parse(`${day}T00:00:00Z`);
+
+  return Number.isNaN(time) ? day : dayWords.format(time);
+}
+
+/**
+ * A stored word such as a kind of account or a source as a page writes it:
+ * "checking" is "Checking", and a word of up to three letters is a set of
+ * initials, so "csv" is "CSV".
+ */
+export function wordName(word: string): string {
+  return word.length <= 3 ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 /** "Test Bank 0001" for an account, from its institution and the last four digits. */
 export function accountLabel(account: BankAccount): string {
   return [account.institution, account.mask].filter((part) => part !== null).join(" ");
+}
+
+/** The kind of an account, its bank and the last digits, such as "Checking, Test Bank 0001". */
+export function accountAbout(account: BankAccount): string {
+  return [wordName(account.kind), accountLabel(account)].filter((part) => part !== "").join(", ");
 }

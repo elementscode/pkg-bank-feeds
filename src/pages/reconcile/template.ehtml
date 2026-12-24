@@ -2,7 +2,7 @@ import "../../style.css";
 import { flush } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
+import { FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
 import { PageHeader } from "@elements/ui/page-header";
@@ -98,15 +98,12 @@ function onSave(state: ReconcileState) {
             <Input type="date" value={state.form.periodEndsOn} required />
           </Field>
         </FormRow>
-        <Field label="Ending balance">
+        <Field label="Ending balance" error={state.error}>
           <Input value={state.form.endingBalance} inputmode="decimal" required />
         </Field>
 
-        <p class="bank-feeds-error" role="alert">{state.error}</p>
+        <Button slot="footer" type="submit" variant="primary" loading={state.busy}>Add statement</Button>
       </FormSection>
-      <FormFooter>
-        <Button type="submit" variant="primary" loading={state.busy}>Add statement</Button>
-      </FormFooter>
     </form>
 
     <TableFrame

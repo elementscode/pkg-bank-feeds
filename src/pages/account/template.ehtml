@@ -4,7 +4,7 @@ import { Button, ButtonLink } from "@elements/ui/button";
 import { Card, CardContent } from "@elements/ui/card";
 import { DetailItem, DetailList } from "@elements/ui/detail-list";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
+import { FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
 import { PageHeader } from "@elements/ui/page-header";
@@ -15,7 +15,7 @@ import {
   AccountSummary,
   LedgerAccountOption,
   PossibleDuplicate,
-  accountLabel,
+  accountAbout,
   formatDay,
   formatMoney,
   toDollars,
@@ -165,10 +165,10 @@ function onSaveSettings(state: AccountState) {
 )>
   <div class="stack is-xl bank-feeds-account">
     <PageHeader
-      label={`${accountLabel(state.data.summary.account)} ${state.data.summary.account.kind}`}
+      label={accountAbout(state.data.summary.account)}
       title={state.data.summary.account.name}
       backHref={links.accounts}
-      backText="Bank accounts"
+      backText="Bank Accounts"
     >
       <ButtonLink e:if={links.reconcile !== null} slot="actions" href={links.reconcile ?? ""}>Reconcile</ButtonLink>
     </PageHeader>
@@ -233,10 +233,9 @@ function onSaveSettings(state: AccountState) {
           />
           <Input e:else value={state.form.ledgerAccountId} />
         </Field>
+
+        <Button slot="footer" type="submit" loading={state.saving}>Save</Button>
       </FormSection>
-      <FormFooter>
-        <Button type="submit" loading={state.saving}>Save</Button>
-      </FormFooter>
     </form>
 
     <TableFrame
@@ -256,7 +255,14 @@ function onSaveSettings(state: AccountState) {
         label="Search the transactions"
         summary={count(state.data.total)}
       >
-        <Input slot="search" name="q" type="search" value={state.data.text} aria-label="Search" />
+        <Input
+          slot="search"
+          name="q"
+          type="search"
+          value={state.data.text}
+          placeholder="Search transactions"
+          aria-label="Search transactions"
+        />
         <Button slot="actions" type="submit" variant="outline">Filter</Button>
       </ToolbarForm>
 

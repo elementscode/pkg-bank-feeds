@@ -1,5 +1,5 @@
 import { Table, TableCell, TableHead } from "@elements/ui/table";
-import { Reconciliation, formatMoney } from "../../models";
+import { Reconciliation, dayName, formatMoney } from "../../models";
 
 /**
  * A statement's ending balance beside the bank-feed balance and the ledger
@@ -13,7 +13,7 @@ import { Reconciliation, formatMoney } from "../../models";
     <table>
       <thead>
         <tr>
-          <TableHead>Balance on {reconciliation.statement.periodEndsOn}</TableHead>
+          <TableHead>Balance on {dayName(reconciliation.statement.periodEndsOn)}</TableHead>
           <TableHead align="end">Amount</TableHead>
           <TableHead align="end">Difference from the statement</TableHead>
         </tr>

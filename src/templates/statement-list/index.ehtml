@@ -1,6 +1,6 @@
 import { Badge } from "@elements/ui/badge";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
-import { StatementSummary, formatDay, formatMoney } from "../../models";
+import { StatementSummary, dayName, formatDay, formatMoney } from "../../models";
 
 /**
  * The bank statements as a table: the account, the period, the ending
@@ -25,7 +25,7 @@ import { StatementSummary, formatDay, formatMoney } from "../../models";
         <tr e:for={each of statements}>
           <TableCell>
             <a class="link-action" href={statement(each.statement.id)}>
-              {each.statement.periodStartsOn} to {each.statement.periodEndsOn}
+              {dayName(each.statement.periodStartsOn)} to {dayName(each.statement.periodEndsOn)}
             </a>
           </TableCell>
           <TableCell>{each.account.name}</TableCell>

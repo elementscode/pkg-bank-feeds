@@ -1,11 +1,6 @@
 import "./style.css";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@elements/ui/item";
-import { AccountSummary, accountLabel, formatDay, formatMoney } from "../../models";
-
-/* The bank, the last digits and the kind of an account, such as "Test Bank 0001, checking". */
-function aboutWords(each: AccountSummary): string {
-  return [accountLabel(each.account), each.account.kind].filter((part) => part !== "").join(", ");
-}
+import { AccountSummary, accountAbout, formatDay, formatMoney } from "../../models";
 
 /* How many transactions an account holds, such as "1 transaction" or "1,204 transactions". */
 function transactionWords(count: number): string {
@@ -20,8 +15,8 @@ function importWords(each: AccountSummary): string {
 }
 
 /**
- * The bank accounts as a list: each account's name, under it its bank, the
- * last digits of its number and its kind, and at the row's end the number
+ * The bank accounts as a list: each account's name, under it its kind, its bank and the
+ * last digits of its number, and at the row's end the number
  * of its transactions, the day of its last import and its balance.
  * `account` returns the link to the page of the account with an id, and
  * each account's name is that link.
@@ -36,7 +31,7 @@ function importWords(each: AccountSummary): string {
         <ItemTitle>
           <a class="link-action" href={account(each.account.id)}>{each.account.name}</a>
         </ItemTitle>
-        <ItemDescription e:if={aboutWords(each) !== ""}>{aboutWords(each)}</ItemDescription>
+        <ItemDescription>{accountAbout(each.account)}</ItemDescription>
       </ItemContent>
       <ItemActions class="bank-feeds-account-list-facts">
         <span class="bank-feeds-account-list-fact">{transactionWords(each.transactions)}</span>

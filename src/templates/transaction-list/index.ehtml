@@ -1,6 +1,6 @@
 import { Badge } from "@elements/ui/badge";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
-import { BankTransaction, formatMoney } from "../../models";
+import { BankTransaction, dayName, formatMoney, wordName } from "../../models";
 
 /**
  * Transactions as a table: the day, the description, where the row came
@@ -24,12 +24,12 @@ import { BankTransaction, formatMoney } from "../../models";
       </thead>
       <tbody>
         <tr e:for={transaction of transactions}>
-          <TableCell class="text-ink-soft tabular">{transaction.postedOn}</TableCell>
+          <TableCell class="text-ink-soft tabular">{dayName(transaction.postedOn)}</TableCell>
           <TableCell wrap>
             {transaction.description}
             <Badge e:if={transaction.pending} variant="warning">Pending</Badge>
           </TableCell>
-          <TableCell class="text-ink-soft">{transaction.vendor ?? "csv"}</TableCell>
+          <TableCell class="text-ink-soft">{wordName(transaction.vendor ?? "csv")}</TableCell>
           <TableCell align="end">{formatMoney(transaction.amountCents, currency)}</TableCell>
         </tr>
       </tbody>

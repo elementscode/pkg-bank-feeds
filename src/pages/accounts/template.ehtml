@@ -2,7 +2,7 @@ import "../../style.css";
 import { flush } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
+import { FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
 import { PageHeader } from "@elements/ui/page-header";
@@ -79,7 +79,7 @@ function onAdd(state: AccountsState) {
 
     <form data-bank-feeds-form onsubmit={() => onAdd(state)}>
       <FormSection title="Add an account">
-        <Field label="Name">
+        <Field label="Name" error={state.error}>
           <Input value={state.form.name} required />
         </Field>
         <FormRow>
@@ -98,11 +98,8 @@ function onAdd(state: AccountsState) {
           </NativeSelect>
         </Field>
 
-        <p class="bank-feeds-error" role="alert">{state.error}</p>
+        <Button slot="footer" type="submit" variant="primary" loading={state.busy}>Add account</Button>
       </FormSection>
-      <FormFooter>
-        <Button type="submit" variant="primary" loading={state.busy}>Add account</Button>
-      </FormFooter>
     </form>
 
     <TableFrame

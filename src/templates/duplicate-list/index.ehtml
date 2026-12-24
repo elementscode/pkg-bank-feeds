@@ -1,6 +1,6 @@
 import { Button } from "@elements/ui/button";
 import { Table, TableCell, TableHead } from "@elements/ui/table";
-import { PossibleDuplicate, formatMoney } from "../../models";
+import { PossibleDuplicate, dayName, formatMoney, wordName } from "../../models";
 
 /* The look of a row's button: the one that was pressed is filled. */
 function chosen(decided: Record<string, boolean>, id: string, same: boolean): "primary" | "outline" {
@@ -36,10 +36,10 @@ function chosen(decided: Record<string, boolean>, id: string, same: boolean): "p
       </thead>
       <tbody>
         <tr e:for={each of duplicates} data-bank-feeds-duplicate={each.id}>
-          <TableCell class="text-ink-soft tabular">{each.postedOn}</TableCell>
+          <TableCell class="text-ink-soft tabular">{dayName(each.postedOn)}</TableCell>
           <TableCell align="end">{formatMoney(each.amountCents, currency)}</TableCell>
-          <TableCell wrap>{each.description} <span class="text-ink-soft">({each.vendor ?? "csv"})</span></TableCell>
-          <TableCell wrap>{each.matchedDescription} <span class="text-ink-soft">({each.matchedVendor ?? "csv"})</span></TableCell>
+          <TableCell wrap>{each.description} <span class="text-ink-soft">({wordName(each.vendor ?? "csv")})</span></TableCell>
+          <TableCell wrap>{each.matchedDescription} <span class="text-ink-soft">({wordName(each.matchedVendor ?? "csv")})</span></TableCell>
           <TableCell>
             <div class="cluster is-xs">
               <Button

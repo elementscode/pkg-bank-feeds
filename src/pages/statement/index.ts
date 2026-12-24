@@ -51,7 +51,7 @@ export function statementData(statementId: string, page: number = 1): StatementD
   const paged = pageTransactions(statement.accountId, "", page, period);
 
   return {
-    title: "Reconcile a statement",
+    title: "Reconcile a Statement",
     reconciliation,
     reconciledByName: userId !== null ? userName(userId) : "",
     transactions: paged.transactions,

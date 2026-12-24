@@ -3,7 +3,7 @@ import { Badge } from "@elements/ui/badge";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { PageHeader } from "@elements/ui/page-header";
 import { TableFrame } from "@elements/ui/table-frame";
-import { Reconciliation, formatDay } from "../../models";
+import { Reconciliation, dayName, formatDay } from "../../models";
 import { markStatementReconciled } from "../../rpc";
 import type { StatementData, StatementLinks } from "./index";
 import { ReconcileSummary } from "../../templates/reconcile-summary";
@@ -69,9 +69,9 @@ function pageUrl(page: number): string {
   <div class="stack is-xl bank-feeds-statement">
     <PageHeader
       label={`Reconcile ${state.reconciliation.account.name}`}
-      title={`${state.reconciliation.statement.periodStartsOn} to ${state.reconciliation.statement.periodEndsOn}`}
+      title={`${dayName(state.reconciliation.statement.periodStartsOn)} to ${dayName(state.reconciliation.statement.periodEndsOn)}`}
       backHref={links.reconcile}
-      backText="Statements"
+      backText="Reconcile"
     >
       <Badge slot="badge" e:if={state.reconciliation.statement.reconciledAt} variant="success">Reconciled</Badge>
       <Badge slot="badge" e:else variant="neutral">Open</Badge>
@@ -89,16 +89,16 @@ function pageUrl(page: number): string {
 
     <TableFrame>
       <ReconcileSummary reconciliation={state.reconciliation} />
+
+      <div slot="footer" class="bank-feeds-outcome">
+        <p class="bank-feeds-error" role="alert">{state.error}</p>
+
+        <p e:if={state.reconciliation.statement.reconciledAt}>
+          Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
+          <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
+        </p>
+      </div>
     </TableFrame>
-
-    <div class="bank-feeds-outcome">
-      <p class="bank-feeds-error" role="alert">{state.error}</p>
-
-      <p e:if={state.reconciliation.statement.reconciledAt}>
-        Reconciled {formatDay(state.reconciliation.statement.reconciledAt)}
-        <span e:if={state.reconciledByName !== ""}>by {state.reconciledByName}</span>
-      </p>
-    </div>
 
     <TableFrame
       id="transactions"

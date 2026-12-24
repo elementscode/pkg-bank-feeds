@@ -37,7 +37,7 @@ export interface AccountsData {
  */
 export function accountsData(page: number = 1): AccountsData {
   return {
-    title: "Bank accounts",
+    title: "Bank Accounts",
     ...pageAccountSummaries(page),
   };
 }
