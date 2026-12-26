@@ -1,3 +1,5 @@
+![A bank statement being reconciled: the statement's ending balance against the bank feed and the ledger account, and the transactions in the period.](.github/bank-feeds.png)
+
 # @elements/bank-feeds
 
 Bank accounts, their transactions, CSV import and reconcile. A transaction
@@ -5,7 +7,13 @@ comes from a CSV file a person imports or from a vendor package such as
 `@elements/bank-feeds-plaid`, and the `onTransaction` hook gives each one to
 the app's ledger.
 
-Its page: https://elements.dev/packages/@elements/bank-feeds
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/bank-feeds
+```
+
+Or tell your agent to add `@elements/bank-feeds` to your app.
 
 ## Integration
 
